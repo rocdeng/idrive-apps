@@ -284,6 +284,11 @@
         });
         s.shape([pts], color);
     }
+    // 统一红绿灯图标：彩色圆环 + 环内同色方向箭头（无方向时为带半透明填充的彩色圆环）。
+    function drawTrafficIcon(s, cx, cy, d, dir, color) {
+        drawTrafficLamp(s, cx, cy, safeW(d), safeH(d), color, dir ? 0.14 : 0.30);
+        if (dir) drawTrafficArrow(s, cx, cy, safeW(d * 0.64), safeH(d * 0.64), dir, color);
+    }
     // 导航模式遇到多灯时，按当前转向优先匹配同向灯；无匹配时回退首个主灯。
     function pickNavTrafficLight(state) {
         var list = state.trafficLights && state.trafficLights.length ? state.trafficLights :
@@ -306,8 +311,7 @@
             if (light) {
                 var colors = {red: [255, 76, 72], green: [64, 240, 152], yellow: [255, 198, 45]};
                 var color = colors[light.color];
-                drawTrafficLamp(s, safeX(14), safeY(20), safeW(28), safeH(28), color, light.direction ? 0.14 : 0.30);
-                if (light.direction) drawTrafficArrow(s, safeX(14), safeY(20), safeW(18), safeH(18), light.direction, color);
+                drawTrafficIcon(s, safeX(14), safeY(20), 28, light.direction, color);
                 if (light.seconds !== null) {
                     text(String(light.seconds), safeX(35), safeY(6), safeFont(26), color);
                 } else {
@@ -323,12 +327,11 @@
                 var lColors = {red: [255, 76, 72], green: [64, 240, 152], yellow: [255, 198, 45]};
                 var lc = lColors[light.color];
                 rect(safeX(366), safeY(78), safeW(80), safeH(44), safeH(22), [27, 30, 35], 1);
-                if (light.direction) drawTrafficArrow(s, safeX(386), safeY(100), safeW(18), safeH(18), light.direction, lc);
-                else drawGlowDot(s, safeX(386), safeY(100), safeW(14), safeH(14), lc);
+                drawTrafficIcon(s, safeX(385), safeY(100), 26, light.direction, lc);
                 if (light.seconds !== null) {
-                    text(String(light.seconds), safeX(402), safeY(87), safeFont(22), WHITE, safeW(38));
+                    text(String(light.seconds), safeX(404), safeY(87), safeFont(22), WHITE, safeW(36));
                 } else {
-                    text(light.text || '注意', safeX(400), safeY(91), safeFont(14), lc, safeW(40));
+                    text(light.text || '注意', safeX(402), safeY(91), safeFont(14), lc, safeW(38));
                 }
             }
             if (hasLimitSign(state)) {
@@ -341,7 +344,7 @@
             (state.trafficLight ? [state.trafficLight] : []);
         var hasSpeed = hasLimitSign(state);
         var colors = {red: [255, 76, 72], green: [64, 240, 152], yellow: [255, 198, 45]};
-        var pillW = lights.length > 1 ? 66 : 72, pillGap = 4;
+        var pillW = lights.length > 1 ? 72 : 78, pillGap = 4;
         var trafficW = lights.length ? lights.length * pillW + (lights.length - 1) * pillGap : 0;
         var trafficX = 453 - trafficW - 4;
         // 453×200 安全区内，巡航三项共用一条水平中线；最高的限速牌底边留出 12 px 底距。
@@ -378,15 +381,13 @@
             var px = trafficX + li * (pillW + pillGap);
             var color = colors[light.color] || colors.yellow;
             var radius = style === 3 ? 10 : 22;
+            var iconD = lights.length > 1 ? 26 : 28;
+            var iconCx = px + (lights.length > 1 ? 19 : 20);
             s.rect(safeX(px), safeY(rowMid - 22), safeW(pillW), safeH(44), safeH(radius), [24, 28, 34], 1);
-            if (light.direction) {
-                drawTrafficArrow(s, safeX(px + 15), safeY(rowMid), safeW(16), safeH(16), light.direction, color);
-            } else {
-                drawGlowDot(s, safeX(px + 16), safeY(rowMid), safeW(12), safeH(12), color);
-            }
+            drawTrafficIcon(s, safeX(iconCx), safeY(rowMid), iconD, light.direction, color);
             var lightText = light.seconds !== null ? String(light.seconds) : light.text || '注意';
             var lightSize = safeFont(light.seconds !== null ? (lights.length > 1 ? 20 : 22) : 13);
-            var textX = px + (lights.length > 1 ? 26 : (light.seconds !== null ? 29 : 27));
+            var textX = px + (lights.length > 1 ? 35 : 38);
             lightText = s.fitText(lightText, lightSize, safeW(pillW - (textX - px) - 4));
             s.text(lightText, safeX(textX), centeredTextY(s, lightText, rowMid, lightSize), lightSize, light.seconds !== null ? WHITE : color);
         }
@@ -859,10 +860,9 @@
             var lsz = safeFont(light.seconds !== null ? 26 : 16);
             var textRight = hasSpeed ? 377 : 440;
             var tx = safeX(textRight) - s.measure(lt, lsz);
-            if (light.direction) drawTrafficArrow(s, tx - safeW(15), safeY(34), safeW(18), safeH(18), light.direction, lc);
-            else drawGlowDot(s, tx - safeW(15), safeY(34), safeW(14), safeH(14), lc);
+            drawTrafficIcon(s, tx - safeW(20), safeY(34), 28, light.direction, lc);
             text(lt, tx, centeredTextY(s, lt, 34, lsz), lsz, lc, 0, true);
-            titleRight = Math.min(titleRight, (tx - safeX(0)) / SAFE_SCALE_X - 34);
+            titleRight = Math.min(titleRight, (tx - safeX(0)) / SAFE_SCALE_X - 42);
         }
         if (hasSpeed) drawLimitSigns(s, state, 418, 34, 44, function(cx, cy, d, text) { drawSpeedSignD(s, cx, cy, d, text); });
         var sub = state.exitLabel || directionLabel(state.direction);
