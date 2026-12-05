@@ -97,6 +97,28 @@ inline bool detect_floating_nav_banner_grid(AtFn at, uint32_t dw, uint32_t dh)
     return u_top < 0.30f && j_top >= 18.0f && j_seam >= 15.0f && j_right >= 18.0f;
 }
 
+/* Full-screen map: not the whole screen, which would shrink the map to about
+ * two thirds on the cluster and bring the phone's own turn card, speed dial,
+ * buttons and overview map with it, but an out_w:out_h window centred on the
+ * map area [bx0, bx1) x [by0, by1), src_h * 11 / 15 high (528 of 720: the
+ * height of a split-screen card's crop, so the map shows at the same scale
+ * in every layout). A map area smaller than the window gets its whole fit. */
+inline CropRect full_screen_window(uint32_t bx0, uint32_t by0, uint32_t bx1, uint32_t by1,
+                                   uint32_t src_w, uint32_t src_h, uint32_t out_w, uint32_t out_h)
+{
+    const uint32_t rh = (src_h * 11 / 15) & ~1u;
+    const uint32_t rw = (uint32_t)(((uint64_t)rh * out_w) / out_h) & ~1u;
+    if (bx1 <= bx0 || by1 <= by0 || rw > bx1 - bx0 || rh > by1 - by0)
+        return fit_aspect_rect(bx0, by0, bx1, by1, src_w, src_h, out_w, out_h);
+    const uint32_t cx = (bx0 + bx1) / 2, cy = (by0 + by1) / 2;
+    uint32_t rx = (cx - rw / 2) & ~1u, ry = (cy - rh / 2) & ~1u;
+    if (rx < bx0) rx = (bx0 + 1) & ~1u;
+    if (ry < by0) ry = (by0 + 1) & ~1u;
+    if (rx + rw > bx1) rx = (bx1 - rw) & ~1u;
+    if (ry + rh > by1) ry = (by1 - rh) & ~1u;
+    return CropRect(rx, ry, rw, rh);
+}
+
 /* Detects the largest rounded-rectangle map card in a luma (Y) plane sampled
  * from a full src_w x src_h picture, and returns the largest centered
  * out_w:out_h crop rect inside it.
@@ -162,7 +184,7 @@ inline bool detect_largest_card_crop(const uint8_t *y_plane, size_t pitch,
 
     const bool split_frame = (top_u < 1.85f && bot_u < 1.25f);
     if (!split_frame) {
-        CropRect r = fit_aspect_rect(dock_px, 0, src_w, src_h, src_w, src_h, out_w, out_h);
+        CropRect r = full_screen_window(dock_px, 0, src_w, src_h, src_w, src_h, out_w, out_h);
         if (!r.valid())
             return false;
         *out = r;
@@ -231,10 +253,18 @@ inline bool detect_largest_card_crop(const uint8_t *y_plane, size_t pitch,
     if (!r.valid())
         return false;
 
+    /* A card as wide as the screen is the full-screen map: the same centred
+     * window as above. */
+    const bool wide = r.w * 10 >= src_w * 7;
+    if (wide) {
+        const CropRect wr = full_screen_window(cx0, margin_y, cx1, src_h - margin_y, src_w, src_h, out_w, out_h);
+        if (wr.valid())
+            r = wr;
+    }
     *out = r;
     if (kind) {
         const uint32_t center_x = r.x + r.w / 2;
-        if (r.w * 10 >= src_w * 7)
+        if (wide)
             *kind = "full-screen";
         else if (center_x > src_w / 2)
             *kind = "split-right";

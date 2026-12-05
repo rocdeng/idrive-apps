@@ -174,8 +174,17 @@ int main()
         for (uint32_t x = 0; x < 320; ++x)
             img[y * 320 + x] = (uint8_t)((x * 17 + y * 9) % 100);
     expect(woc::detect_largest_card_crop(img.data(), 320, 320, 120, 1920, 720, 1088, 480, &dr, &kind) &&
-           dr.y == 0 && dr.w == 1632 && dr.h == 720,
-           "detects synthetic full-screen map");
+           dr.x == 436 && dr.y == 96 && dr.w == 1196 && dr.h == 528 && std::string(kind) == "full-screen",
+           "detects synthetic full-screen map: a window centred on the map, at split-screen scale");
+    /* The window keeps the cluster's shape and lies inside the map area. */
+    {
+        woc::CropRect w = woc::full_screen_window(148, 0, 1920, 720, 1920, 720, 1088, 480);
+        expect(w.x == 436 && w.y == 96 && w.w == 1196 && w.h == 528 && w.x >= 148 && w.x + w.w <= 1920,
+               "full-screen window: 1196x528 at 436,96");
+        woc::CropRect small = woc::full_screen_window(0, 0, 640, 240, 640, 240, 1088, 480);
+        expect(small.valid() && small.x + small.w <= 640 && small.y + small.h <= 240,
+               "full-screen window: a small picture stays inside it");
+    }
 
     if (failures)
         return 1;
