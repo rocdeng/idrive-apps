@@ -284,10 +284,12 @@
         });
         s.shape([pts], color);
     }
-    // 统一红绿灯图标：彩色圆环 + 环内同色方向箭头（无方向时为带半透明填充的彩色圆环）。
+    // 统一红绿灯图标：彩色圆环 + 环内同色方向箭头；无方向时环内画实心亮点，
+    // 避免只有半透明填充在 HUD 上显得发暗。
     function drawTrafficIcon(s, cx, cy, d, dir, color) {
-        drawTrafficLamp(s, cx, cy, safeW(d), safeH(d), color, dir ? 0.14 : 0.30);
+        drawTrafficLamp(s, cx, cy, safeW(d), safeH(d), color, 0.14);
         if (dir) drawTrafficArrow(s, cx, cy, safeW(d * 0.64), safeH(d * 0.64), dir, color);
+        else drawGlowDot(s, cx, cy, safeW(d * 0.5), safeH(d * 0.5), color);
     }
     // 导航模式遇到多灯时，按当前转向优先匹配同向灯；无匹配时回退首个主灯。
     function pickNavTrafficLight(state) {
