@@ -329,7 +329,7 @@
                 rect(safeX(366), safeY(78), safeW(80), safeH(44), safeH(22), [27, 30, 35], 1);
                 drawTrafficIcon(s, safeX(385), safeY(100), 26, light.direction, lc);
                 if (light.seconds !== null) {
-                    text(String(light.seconds), safeX(404), safeY(87), safeFont(22), WHITE, safeW(36));
+                    text(String(light.seconds), safeX(404), safeY(87), safeFont(22), lc, safeW(36));
                 } else {
                     text(light.text || '注意', safeX(402), safeY(91), safeFont(14), lc, safeW(38));
                 }
@@ -389,7 +389,7 @@
             var lightSize = safeFont(light.seconds !== null ? (lights.length > 1 ? 20 : 22) : 13);
             var textX = px + (lights.length > 1 ? 35 : 38);
             lightText = s.fitText(lightText, lightSize, safeW(pillW - (textX - px) - 4));
-            s.text(lightText, safeX(textX), centeredTextY(s, lightText, rowMid, lightSize), lightSize, light.seconds !== null ? WHITE : color);
+            s.text(lightText, safeX(textX), centeredTextY(s, lightText, rowMid, lightSize), lightSize, color, 0, light.seconds !== null);
         }
         if (lanesW) drawCruiseLanes(s, state, groupX + roadOffset + roadW + lanesGap, rowMid, laneCell);
         if (!road) return;
