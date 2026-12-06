@@ -186,6 +186,51 @@ int main()
                "full-screen window: a small picture stays inside it");
     }
 
+    /* NV12 map speed-dial verification: rejects Settings/Music/Launcher,
+     * accepts Baidu Maps (blue normal ring & red overspeed ring). */
+    {
+        const uint32_t sw = 1088, sh = 480;
+        std::vector<uint8_t> y(sw * sh, 30);
+        std::vector<uint8_t> uv(sw * (sh / 2), 128);
+        for (uint32_t py = 0; py < sh; ++py)
+            for (uint32_t px = 0; px < sw; ++px)
+                y[py * sw + px] = (uint8_t)((px * 13 + py * 7) % 120);
+        bool nm = false;
+        expect(woc::detect_largest_card_crop(y.data(), sw, sw, sh, 1920, 720, 1088, 480, &dr, &kind, &nm, uv.data()) &&
+               nm && std::string(kind) == "non-map",
+               "NV12 full-screen non-map (e.g. Settings) paused");
+
+        auto draw_dial = [&](float cx, float cy, float R, uint8_t inner_y, uint8_t ring_cb, uint8_t ring_cr) {
+            for (uint32_t py = 0; py < sh; ++py) {
+                const float ly = (float)py * 720.0f / (float)sh;
+                for (uint32_t px = 0; px < sw; ++px) {
+                    const float lx = (float)px * 1920.0f / (float)sw;
+                    const float dist = hypotf(lx - cx, ly - cy);
+                    if (dist <= R - 4.0f) {
+                        y[py * sw + px] = inner_y;
+                        const size_t uvo = (size_t)(py >> 1) * sw + (size_t)(px & ~1u);
+                        uv[uvo] = 128;
+                        uv[uvo + 1] = 128;
+                    } else if (dist <= R + 4.0f) {
+                        y[py * sw + px] = 140;
+                        const size_t uvo = (size_t)(py >> 1) * sw + (size_t)(px & ~1u);
+                        uv[uvo] = ring_cb;
+                        uv[uvo + 1] = ring_cr;
+                    }
+                }
+            }
+        };
+        draw_dial(702.0f, 88.0f, 52.0f, 12, 185, 110);
+        expect(woc::detect_largest_card_crop(y.data(), sw, sw, sh, 1920, 720, 1088, 480, &dr, &kind, &nm, uv.data()) &&
+               !nm && std::string(kind) == "full-screen",
+               "NV12 full-screen map with blue speed dial accepted");
+
+        draw_dial(702.0f, 88.0f, 52.0f, 240, 105, 195);
+        expect(woc::detect_largest_card_crop(y.data(), sw, sw, sh, 1920, 720, 1088, 480, &dr, &kind, &nm, uv.data()) &&
+               !nm && std::string(kind) == "full-screen",
+               "NV12 full-screen map with red overspeed dial accepted");
+    }
+
     if (failures)
         return 1;
     printf("source_crop_test: ok\n");

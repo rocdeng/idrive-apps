@@ -119,21 +119,105 @@ inline CropRect full_screen_window(uint32_t bx0, uint32_t by0, uint32_t bx1, uin
     return CropRect(rx, ry, rw, rh);
 }
 
+/* Verifies that a CarLife 1920x720 candidate map card [card_x0, card_x1)
+ * actually shows Baidu Maps (navigation or cruise) by detecting its circular
+ * speed-dial ring in the top strip of the card on NV12 (Y + interleaved UV).
+ *
+ * Works identically across day mode (white interior), night mode (dark
+ * interior), normal speed (blue/cyan ring), overspeed (red/orange ring),
+ * and all 3 valid map layouts (full-screen, split-right, split-left).
+ * Rejects Settings, Wallpaper Preview, Music, Phone, and App Launcher. */
+inline bool detect_carlife_map_dial_nv12(const uint8_t *y_plane, const uint8_t *uv_plane,
+                                         size_t pitch, uint32_t sample_w, uint32_t sample_h,
+                                         uint32_t src_w, uint32_t src_h,
+                                         uint32_t card_x0, uint32_t card_x1)
+{
+    if (!y_plane || !uv_plane || sample_w < 64 || sample_h < 32 || src_w != 1920 || src_h != 720)
+        return true;
+    static const float kCos32[32] = {
+         1.000000f,  0.980785f,  0.923880f,  0.831470f,  0.707107f,  0.555570f,  0.382683f,  0.195090f,
+         0.000000f, -0.195090f, -0.382683f, -0.555570f, -0.707107f, -0.831470f, -0.923880f, -0.980785f,
+        -1.000000f, -0.980785f, -0.923880f, -0.831470f, -0.707107f, -0.555570f, -0.382683f, -0.195090f,
+         0.000000f,  0.195090f,  0.382683f,  0.555570f,  0.707107f,  0.831470f,  0.923880f,  0.980785f
+    };
+    static const float kSin32[32] = {
+         0.000000f,  0.195090f,  0.382683f,  0.555570f,  0.707107f,  0.831470f,  0.923880f,  0.980785f,
+         1.000000f,  0.980785f,  0.923880f,  0.831470f,  0.707107f,  0.555570f,  0.382683f,  0.195090f,
+         0.000000f, -0.195090f, -0.382683f, -0.555570f, -0.707107f, -0.831470f, -0.923880f, -0.980785f,
+        -1.000000f, -0.980785f, -0.923880f, -0.831470f, -0.707107f, -0.555570f, -0.382683f, -0.195090f
+    };
+    auto sample_yuv = [&](float lx, float ly, int *Y, int *Cb, int *Cr) {
+        int sx = (int)(lx * (float)sample_w / (float)src_w);
+        int sy = (int)(ly * (float)sample_h / (float)src_h);
+        if (sx < 0) sx = 0; else if ((uint32_t)sx >= sample_w) sx = (int)sample_w - 1;
+        if (sy < 0) sy = 0; else if ((uint32_t)sy >= sample_h) sy = (int)sample_h - 1;
+        *Y = y_plane[(size_t)sy * pitch + (size_t)sx];
+        const size_t uv_off = (size_t)(sy >> 1) * pitch + (size_t)(sx & ~1);
+        *Cb = uv_plane[uv_off];
+        *Cr = uv_plane[uv_off + 1];
+    };
+
+    const uint32_t min_cx = std::max<uint32_t>(200u, card_x0 + 58u);
+    const uint32_t max_cx = std::min<uint32_t>(1450u, card_x1 > 58u ? card_x1 - 58u : 0u);
+    if (max_cx <= min_cx)
+        return false;
+
+    static const float kRadii[2] = {50.0f, 54.0f};
+    for (uint32_t cy = 84; cy <= 112; cy += 4) {
+        for (uint32_t cx = min_cx; cx <= max_cx; cx += 6) {
+            for (int ri = 0; ri < 2; ++ri) {
+                const float R = kRadii[ri];
+                const float r_in = R * 0.70f;
+                /* Fast 4-point cardinal pre-check on the uniform inner disc. */
+                int cw = 0, cd = 0;
+                for (int k = 0; k < 32; k += 8) {
+                    int Y, Cb, Cr;
+                    sample_yuv((float)cx + kCos32[k] * r_in, (float)cy + kSin32[k] * r_in, &Y, &Cb, &Cr);
+                    if (abs(Cb - 128) < 20 && abs(Cr - 128) < 20) {
+                        if (Y > 200) ++cw;
+                        else if (Y < 42) ++cd;
+                    }
+                }
+                if (cw < 3 && cd < 3)
+                    continue;
+                int ring_blue = 0, ring_red = 0, in_white = 0, in_dark = 0;
+                for (int k = 0; k < 32; ++k) {
+                    int Y, Cb, Cr;
+                    sample_yuv((float)cx + kCos32[k] * R, (float)cy + kSin32[k] * R, &Y, &Cb, &Cr);
+                    if (Cb >= 145 && Cr <= 132) ++ring_blue;
+                    if (Cr >= 145 && Cb <= 132) ++ring_red;
+                    sample_yuv((float)cx + kCos32[k] * r_in, (float)cy + kSin32[k] * r_in, &Y, &Cb, &Cr);
+                    if (abs(Cb - 128) < 20 && abs(Cr - 128) < 20) {
+                        if (Y > 200) ++in_white;
+                        else if (Y < 42) ++in_dark;
+                    }
+                }
+                const int ring = std::max(ring_blue, ring_red);
+                const int inner = std::max(in_white, in_dark);
+                if (ring >= 16 && inner >= 24)
+                    return true;
+            }
+        }
+    }
+    return false;
+}
+
 /* Detects the largest rounded-rectangle map card in a luma (Y) plane sampled
  * from a full src_w x src_h picture, and returns the largest centered
  * out_w:out_h crop rect inside it.
  *
  * Returns true if a layout was confidently detected; fills *out, optional
- * *kind ("full-screen", "split-right", "split-left", or "floating-nav"),
- * and optional *non_map (true when a floating nav banner is shown over a
- * non-map app such as music playback, so cluster map can pause while HUD
- * still receives the full-screen frame with the floating banner). */
+ * *kind ("full-screen", "split-right", "split-left", "floating-nav", or
+ * "non-map"), and optional *non_map (true when the frame is not a valid map
+ * navigation/cruise screen, so cluster & HUD map projection can pause while
+ * HUD sampling still receives the full-screen frame). */
 inline bool detect_largest_card_crop(const uint8_t *y_plane, size_t pitch,
                                      uint32_t sample_w, uint32_t sample_h,
                                      uint32_t src_w, uint32_t src_h,
                                      uint32_t out_w, uint32_t out_h,
                                      CropRect *out, const char **kind = nullptr,
-                                     bool *non_map = nullptr)
+                                     bool *non_map = nullptr,
+                                     const uint8_t *uv_plane = nullptr)
 {
     if (non_map) *non_map = false;
     if (!y_plane || sample_w < 64 || sample_h < 32 || src_w < 64 || src_h < 32 || !out_w || !out_h || !out)
@@ -152,17 +236,20 @@ inline bool detect_largest_card_crop(const uint8_t *y_plane, size_t pitch,
 
     /* Left dock width: CarLife 1920x720 has a 148 px left dock (~7.7%). */
     const uint32_t dock_px = (src_w == 1920 && src_h == 720) ? 148u : 0u;
-
-    /* Step 0: Floating navigation banner over a full-screen non-map app. */
-    if (src_w == 1920 && src_h == 720 && detect_floating_nav_banner_grid(at, dw, dh)) {
+    const bool verify_map = (uv_plane != nullptr && src_w == 1920 && src_h == 720);
+    auto mark_non_map = [&](const char *k) -> bool {
         CropRect r = fit_aspect_rect(dock_px, 0, src_w, src_h, src_w, src_h, out_w, out_h);
         if (!r.valid())
             return false;
         *out = r;
-        if (kind) *kind = "floating-nav";
+        if (kind) *kind = k;
         if (non_map) *non_map = true;
         return true;
-    }
+    };
+
+    /* Step 0: Floating navigation banner over a full-screen non-map app. */
+    if (src_w == 1920 && src_h == 720 && detect_floating_nav_banner_grid(at, dw, dh))
+        return mark_non_map("floating-nav");
 
     /* Step 1: Check top & bottom frame borders across x in [10%..97%] of dw.
      * Split-screen has a smooth uniform wallpaper border along both row 0 and
@@ -184,6 +271,9 @@ inline bool detect_largest_card_crop(const uint8_t *y_plane, size_t pitch,
 
     const bool split_frame = (top_u < 1.85f && bot_u < 1.25f);
     if (!split_frame) {
+        if (verify_map && !detect_carlife_map_dial_nv12(y_plane, uv_plane, pitch, sample_w, sample_h,
+                                                        src_w, src_h, dock_px, src_w))
+            return mark_non_map("non-map");
         CropRect r = full_screen_window(dock_px, 0, src_w, src_h, src_w, src_h, out_w, out_h);
         if (!r.valid())
             return false;
@@ -241,7 +331,7 @@ inline bool detect_largest_card_crop(const uint8_t *y_plane, size_t pitch,
 
     /* Require the largest card to span at least 40% of the screen width. */
     if (best_x1 <= best_x0 || (best_x1 - best_x0) * 10 < dw * 4)
-        return false;
+        return verify_map ? mark_non_map("non-map") : false;
 
     const uint32_t card_x0 = (uint32_t)(((uint64_t)best_x0 * src_w) / dw);
     const uint32_t card_x1 = (uint32_t)(((uint64_t)best_x1 * src_w) / dw);
@@ -249,6 +339,9 @@ inline bool detect_largest_card_crop(const uint8_t *y_plane, size_t pitch,
     const uint32_t pad_x = 2;
     const uint32_t cx0 = std::min(src_w, card_x0 + pad_x);
     const uint32_t cx1 = card_x1 > pad_x ? card_x1 - pad_x : card_x1;
+    if (verify_map && !detect_carlife_map_dial_nv12(y_plane, uv_plane, pitch, sample_w, sample_h,
+                                                    src_w, src_h, cx0, cx1))
+        return mark_non_map("non-map");
     CropRect r = fit_aspect_rect(cx0, margin_y, cx1, src_h - margin_y, src_w, src_h, out_w, out_h);
     if (!r.valid())
         return false;

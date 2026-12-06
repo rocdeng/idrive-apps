@@ -1015,7 +1015,8 @@ void Decoder::State::probe_auto_crop(mfxFrameSurface1 *in, const mfxFrameInfo &o
     const char *kind = nullptr;
     if (sts >= MFX_ERR_NONE && sync && MFXVideoCORE_SyncOperation(session, sync, kSyncTimeoutMs) == MFX_ERR_NONE) {
         detected = detect_largest_card_crop(out.Data.Y, out.Data.Pitch, w, h,
-                                            own.CropW, own.CropH, full_w, full_h, &rect, &kind, &non_map);
+                                            own.CropW, own.CropH, full_w, full_h, &rect, &kind, &non_map,
+                                            out.Data.UV);
     }
     const bool was_non_map = auto_crop.non_map();
     if (auto_crop.observe(detected, rect, non_map)) {
@@ -1026,8 +1027,9 @@ void Decoder::State::probe_auto_crop(mfxFrameSurface1 *in, const mfxFrameInfo &o
     }
     if (auto_crop.non_map() != was_non_map) {
         log_info(auto_crop.non_map()
-                     ? "decoder: auto-crop: floating nav banner detected, pausing cluster map (HUD sampling active)"
-                     : "decoder: auto-crop: map returned, resuming cluster map");
+                     ? "decoder: auto-crop: non-map screen (%s), pausing cluster & HUD map (HUD sampling active)"
+                     : "decoder: auto-crop: map returned (%s), resuming cluster & HUD map",
+                 kind ? kind : "unknown");
     }
     const CropRect &ar = auto_crop.active();
     if (!reset_vpp_in_crop(own.CropX + ar.x, own.CropY + ar.y, ar.w, ar.h, &why)) {
