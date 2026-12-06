@@ -44,6 +44,7 @@
 #include "log.h"
 #include "block_pack.h"
 #include "map_feed.h"
+#include "auto_crop.h"
 #include "map_feeds.h"
 #include "map_geometry.h"
 #include "map_state.h"
@@ -115,6 +116,7 @@ std::string status_line(const FeedStatus &s)
            ",\"hud_x\":" + std::to_string(s.hud_offset_x) + ",\"hud_y\":" + std::to_string(s.hud_offset_y) +
            ",\"hud_edge_fade_pct\":" + std::to_string(s.hud_edge_fade_pct) +
            ",\"hud_keep_shown\":" + (s.hud_keep_shown ? "1" : "0") +
+           ",\"carlife_scale_pct\":" + std::to_string(carlife_scale_pct().load()) +
            /* only while hosted: otherwise the line is as it always was */
            (s.hosted ? ",\"hosted\":1" : "") + "}";
 }
@@ -181,6 +183,18 @@ public:
                     feeds_->set_hud_keep_shown(keep->second == "1");
                 else
                     log_warn("hud: hud_keep_shown must be 0 or 1, not %s", keep->second.c_str());
+            }
+        } else if (cmd == "carlife" && msg.find("carlife_scale_pct") != msg.end()) {
+            /* The CarLife full-screen map's size on the cluster (auto_crop.h):
+             * the next probes take it. */
+            const std::string &v = msg.at("carlife_scale_pct");
+            char *end = nullptr;
+            const long n = std::strtol(v.c_str(), &end, 10);
+            if (!v.empty() && !*end && n >= 50 && n <= 100) {
+                carlife_scale_pct().store((unsigned)n);
+                log_info("carlife: the full-screen map at %ld%% of its size on the phone", n);
+            } else {
+                log_warn("carlife: carlife_scale_pct must be 50-100, not %s", v.c_str());
             }
         } else {
             log_warn("control: unknown or malformed command %s", cmd.c_str());
@@ -260,7 +274,7 @@ int serve(Config cfg)
         {"cluster", 0, 1},          {"hud", 0, 1},                   {"hud_fps", 1, 30},
         {"hud_width_pct", 0, 100},  {"hud_offset_x", -800, 800},     {"hud_offset_y", -800, 800},
         {"hud_scale_down", 0, 1},   {"hud_round_corners", 0, 1},     {"hud_black_background", 0, 1},
-        {"hud_keep_shown", 0, 1},   {"hud_edge_fade_pct", 0, 30},
+        {"hud_keep_shown", 0, 1},   {"hud_edge_fade_pct", 0, 30},  {"carlife_scale_pct", 50, 100},
         {"freeze_ms", 0, 600000},   {"freeze_min_fps", 1, 60},       {"alt_screen_port", 0, 65535},
         {"idle_ms", 1000, 600000},  {"blank_ms", 1000, 600000},
         {"alt_screen_uid", 0, 4294967294L}, {"gpu_copy", 0, 1},   {"hosted_vpp_scale", 0, 1},
@@ -270,6 +284,7 @@ int serve(Config cfg)
             log_error("%s must be from %ld to %ld", r.key, r.lo, r.hi);
             return 1;
         }
+    carlife_scale_pct().store((unsigned)cfg.num("carlife_scale_pct"));
     vc.tex_level_bits = (uint32_t)cfg.num("tex_level_bits");
     vc.gpu_copy = cfg.num("gpu_copy") == 1;
     vc.stall_ms = (int)cfg.num("stall_ms");
@@ -715,6 +730,7 @@ void define_keys(Config *cfg)
     cfg->define("hud_offset_y", "0");
     cfg->define("hud_keep_shown", "0");
     cfg->define("hud_edge_fade_pct", "0");
+    cfg->define("carlife_scale_pct", "91");
     cfg->define("hud_scale_down", "1");
     cfg->define("hud_round_corners", "1");
     cfg->define("hud_black_background", "1");

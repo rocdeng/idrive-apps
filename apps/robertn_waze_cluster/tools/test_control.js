@@ -468,6 +468,31 @@ test('the HUD map over BMW\'s pop-ups: gives way by default; a flip goes to the 
     c.close();
 });
 
+test('the CarLife full-screen map size: 91, 85, 80 % in turn, through the render and patchd; greyed without CarLife ' +
+    'or a render without it', async (render, patch) => {
+    const c = control();
+    c.open();
+    await until('connected', () => c.connectedRender() && c.connectedPatch() && c.renderStatus);
+    assert.deepStrictEqual([c.carlifeScale(), c.canChangeCarLifeScale()], [null, false], 'a render without it: not known, greyed');
+    render.carlifeScale = 91;
+    render.announce(render.state, render.reason);
+    await until('the render says 91 %', () => c.carlifeScale() === 91);
+    assert.strictEqual(c.canChangeCarLifeScale(), false, 'greyed without CarLife on the head unit');
+    patch.carlife = { present: true, video: false, armed: true, recovered: false };
+    patch._broadcast(patch._status());
+    await until('CarLife present', () => c.canChangeCarLifeScale());
+    assert.strictEqual(c.carlifeScaleText(), 'Full-screen map size: 91 %');
+    c.cycleCarLifeScale();
+    await until('85 %', () => render.carlifeScale === 85 && c.carlifeScale() === 85 && patch.map.carlife_scale_pct === 85);
+    c.cycleCarLifeScale();
+    await until('80 %', () => render.carlifeScale === 80 && patch.map.carlife_scale_pct === 80);
+    c.cycleCarLifeScale();
+    await until('back to 91 %', () => render.carlifeScale === 91 && patch.map.carlife_scale_pct === 91);
+    assert.deepStrictEqual(render.received.filter((m) => m.cmd === 'carlife').map((m) => m.carlife_scale_pct), ['85', '80', '91']);
+    assert.deepStrictEqual(patch.received.filter((m) => m.cmd === 'carlife-scale').map((m) => m.carlife_scale_pct), [85, 80, 91]);
+    c.close();
+});
+
 test('an asked HUD size the render does not show: the render\'s own after a moment, at once on a render reconnect; ' +
     'the same step taken again', async (render, patch) => {
     render.hud = 1; patch.map.hud = 1;

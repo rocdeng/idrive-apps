@@ -2,6 +2,8 @@
 
 ## Unreleased
 
+CarLife 分区新增「全屏地图大小」按钮，在 91%、85%、80% 之间切换，只影响 CarLife 全屏导航时仪表上的地图（需配套 waze-on-cluster 0.14.42）。
+
 ## 0.6.44
 
 导航数据透传多盏方向红绿灯和绿灯「注意」，配合 waze-on-cluster 的简洁 HUD 多灯显示。

@@ -12,6 +12,7 @@
 #include <stdlib.h>
 
 #include <algorithm>
+#include <atomic>
 #include <cmath>
 #include <vector>
 
@@ -97,17 +98,30 @@ inline bool detect_floating_nav_banner_grid(AtFn at, uint32_t dw, uint32_t dh)
     return u_top < 0.30f && j_top >= 18.0f && j_seam >= 15.0f && j_right >= 18.0f;
 }
 
+/* The CarLife full-screen map's size on the cluster, in percent of its size
+ * on the phone's screen: the app's choice (carlife_scale_pct: 91, 85 or 80;
+ * any of 50-100 taken). 91 shows it as large as a split-screen card's crop. */
+inline std::atomic<unsigned> &carlife_scale_pct()
+{
+    static std::atomic<unsigned> pct{91};
+    return pct;
+}
+
 /* Full-screen map: not the whole screen, which would shrink the map to about
  * two thirds on the cluster and bring the phone's own turn card, speed dial,
  * buttons and overview map with it, but an out_w:out_h window centred on the
- * map area [bx0, bx1) x [by0, by1), src_h * 11 / 15 high (528 of 720: the
- * height of a split-screen card's crop, so the map shows at the same scale
- * in every layout). A map area smaller than the window gets its whole fit. */
+ * map area [bx0, bx1) x [by0, by1), out_w * 100 / pct wide (pct 0: the app's
+ * carlife_scale_pct): 1196x528 at 91 %, 1280x564 at 85 %, 1360x600 at 80 %.
+ * A map area smaller than the window gets its whole fit. */
 inline CropRect full_screen_window(uint32_t bx0, uint32_t by0, uint32_t bx1, uint32_t by1,
-                                   uint32_t src_w, uint32_t src_h, uint32_t out_w, uint32_t out_h)
+                                   uint32_t src_w, uint32_t src_h, uint32_t out_w, uint32_t out_h,
+                                   unsigned pct = 0)
 {
-    const uint32_t rh = (src_h * 11 / 15) & ~1u;
-    const uint32_t rw = (uint32_t)(((uint64_t)rh * out_w) / out_h) & ~1u;
+    if (!pct)
+        pct = carlife_scale_pct().load();
+    pct = std::max(50u, std::min(100u, pct));
+    const uint32_t rw = (uint32_t)(((uint64_t)out_w * 100 + pct / 2) / pct) & ~1u;
+    const uint32_t rh = (uint32_t)(((uint64_t)rw * out_h + out_w / 2) / out_w) & ~1u;
     if (bx1 <= bx0 || by1 <= by0 || rw > bx1 - bx0 || rh > by1 - by0)
         return fit_aspect_rect(bx0, by0, bx1, by1, src_w, src_h, out_w, out_h);
     const uint32_t cx = (bx0 + bx1) / 2, cy = (by0 + by1) / 2;

@@ -196,6 +196,18 @@ int main()
         woc::CropRect small = woc::full_screen_window(0, 0, 640, 240, 640, 240, 1088, 480);
         expect(small.valid() && small.x + small.w <= 640 && small.y + small.h <= 240,
                "full-screen window: a small picture stays inside it");
+        woc::CropRect w85 = woc::full_screen_window(148, 0, 1920, 720, 1920, 720, 1088, 480, 85);
+        woc::CropRect w80 = woc::full_screen_window(148, 0, 1920, 720, 1920, 720, 1088, 480, 80);
+        expect(w85.w == 1280 && w85.h == 564 && w80.w == 1360 && w80.h == 600 &&
+                   w80.x >= 148 && w80.x + w80.w <= 1920 && w80.y + w80.h <= 720,
+               "full-screen window: 1280x564 at 85 %, 1360x600 at 80 %");
+        /* The app's scale reaches the full-screen map only: a split card keeps its fit. */
+        woc::carlife_scale_pct().store(80);
+        expect(woc::full_screen_window(148, 0, 1920, 720, 1920, 720, 1088, 480).w == 1360,
+               "full-screen window: the app's scale (80 %) by default");
+        woc::CropRect card = woc::fit_aspect_rect(706, 13, 1906, 707, 1920, 720, 1088, 480);
+        expect(card.w == 1200, "split card: the app's scale does not change it");
+        woc::carlife_scale_pct().store(91);
     }
 
     /* NV12 map speed-dial verification: rejects Settings/Music/Launcher,

@@ -115,6 +115,8 @@ const SHOWN_ON = ['cluster', 'hud', 'both', 'simple', 'off'];
  * HUD_ASKED_MS has passed, the render reconnects or patchd fails to save the size; then the render's own. */
 const HUD_MOVE_PX = 10, HUD_MOVE_MAX = 400, HUD_ASKED_MS = 300;
 const HUD_FADES = [0, 8, 15, 25];
+/* The CarLife full-screen map's size on the cluster, in percent of its size on the phone. */
+const CARLIFE_SCALES = [91, 85, 80];
 const HUD_FONT_PCTS = [100, 110, 120, 130, 140, 150, 90];
 /* how long a load waits for the render to show the stored settings */
 const STORED_MS = 1000;
@@ -360,7 +362,11 @@ function renderCommands(s) {
     if (Number.isInteger(s.hud_edge_fade_pct)) {
         hud.hud_edge_fade_pct = String(s.hud_edge_fade_pct);
     }
-    return shows.map((d) => ({ cmd: d, on: on(s[d]) })).concat([hud]);
+    const cmds = shows.map((d) => ({ cmd: d, on: on(s[d]) })).concat([hud]);
+    if (Number.isInteger(s.carlife_scale_pct)) {
+        cmds.push({ cmd: 'carlife', carlife_scale_pct: String(s.carlife_scale_pct) });
+    }
+    return cmds;
 }
 
 /* Whether the render's status shows map settings as patchd keeps them. */
@@ -368,6 +374,7 @@ function renderShows(rs, s) {
     return rs.cluster === s.cluster && rs.hud === s.hud && rs.hud_width_pct === s.hud_width_pct &&
         rs.hud_x === s.hud_offset_x && rs.hud_y === s.hud_offset_y &&
         (rs.hud_edge_fade_pct === undefined || !Number.isInteger(s.hud_edge_fade_pct) || rs.hud_edge_fade_pct === s.hud_edge_fade_pct) &&
+        (rs.carlife_scale_pct === undefined || !Number.isInteger(s.carlife_scale_pct) || rs.carlife_scale_pct === s.carlife_scale_pct) &&
         (!(s.hud_keep_shown === 0 || s.hud_keep_shown === 1) || rs.hud_keep_shown === undefined || rs.hud_keep_shown === s.hud_keep_shown);
 }
 
@@ -423,6 +430,7 @@ class WazeClusterControl extends EventEmitter {
             this._askedShownOn = null;
             this._clearAskedHud();
             this._clearAskedFade();
+            this._clearAskedScale();
             this._clearAskedFont();
             this._clearAskedStyle();
             this.emit('change');
@@ -487,6 +495,7 @@ class WazeClusterControl extends EventEmitter {
         this._askedShownOn = null;
         this._clearAskedHud();
         this._clearAskedFade();
+        this._clearAskedScale();
         this._clearAskedFont();
         this._clearAskedStyle();
         clearTimeout(this._askedPosTimer);
@@ -536,7 +545,7 @@ class WazeClusterControl extends EventEmitter {
         this._stored = null;
         const s = st.settings;
         const asked = !!this._askedShownOn || this._askedHud != null || !!this._askedPos ||
-            this._askedFade != null || this._askedFont != null || this._askedStyle != null;
+            this._askedFade != null || this._askedScale != null || this._askedFont != null || this._askedStyle != null;
         if (asked && !st.moved) {
             this._storedShown(null, true);
             return;
@@ -566,6 +575,7 @@ class WazeClusterControl extends EventEmitter {
         this._storedShown(null, true);
         this._clearAskedHud();
         this._clearAskedFade();
+        this._clearAskedScale();
         this._clearAskedFont();
         this._clearAskedStyle();
         this.render.close();
@@ -813,6 +823,43 @@ class WazeClusterControl extends EventEmitter {
     _clearAskedFade() {
         clearTimeout(this._askedFadeTimer);
         this._askedFade = null;
+    }
+
+    /* ---- CarLife full-screen map size (the cluster; split screens keep their card's size) ---- */
+    carlifeScale() {
+        const v = this.renderStatus && this.renderStatus.carlife_scale_pct;
+        if (!Number.isInteger(v)) return null;
+        return this._askedScale == null ? v : this._askedScale;
+    }
+
+    canChangeCarLifeScale() {
+        const cl = this.carlife();
+        return !!cl && cl.present === true && this.render.connected() && this.connectedPatch() &&
+            !!this._writeTarget() && this.carlifeScale() !== null;
+    }
+
+    carlifeScaleText() {
+        const v = this.carlifeScale();
+        return t('Full-screen map size: {0}', v == null ? '—' : t('{0} %', v));
+    }
+
+    cycleCarLifeScale() {
+        if (!this.canChangeCarLifeScale()) return;
+        const i = CARLIFE_SCALES.indexOf(this.carlifeScale());
+        const next = CARLIFE_SCALES[(i + 1) % CARLIFE_SCALES.length];
+        this._clearAskedScale();
+        this._askedScale = next;
+        this._askedScaleTimer = setTimeout(() => {
+            this._clearAskedScale();
+            this.emit('change');
+        }, HUD_ASKED_MS);
+        this._write([[{ cmd: 'carlife', carlife_scale_pct: String(next) }, { cmd: 'carlife-scale', carlife_scale_pct: next }]]);
+        this.emit('change');
+    }
+
+    _clearAskedScale() {
+        clearTimeout(this._askedScaleTimer);
+        this._askedScale = null;
     }
 
     hudFontPct() {
@@ -1518,6 +1565,7 @@ class WazeClusterControl extends EventEmitter {
                 this._clearAskedHud();
             }
             if (msg.hud_edge_fade_pct === this._askedFade) this._clearAskedFade();
+            if (msg.carlife_scale_pct === this._askedScale) this._clearAskedScale();
             if (this._askedPos && msg.hud_x === this._askedPos[0] && msg.hud_y === this._askedPos[1]) {
                 this._askedPos = null;
             }
@@ -1567,7 +1615,7 @@ class WazeClusterControl extends EventEmitter {
                 this._noteInEffect();
                 this.emit('change');
             }
-        } else if (/^(cluster|hud|hud-size|hud-pos|hud-keep-shown|hud-simple|hud-simple-size|hud-simple-pos|hud-simple-font|hud-simple-style|hud-fade)-reply$/.test(msg.ev)) {
+        } else if (/^(cluster|hud|hud-size|hud-pos|hud-keep-shown|hud-simple|hud-simple-size|hud-simple-pos|hud-simple-font|hud-simple-style|hud-fade|carlife-scale)-reply$/.test(msg.ev)) {
             if (!msg.ok) {
                 this._log.info(`patchd did not save the setting: ${msg.reason || 'refused'}`);
                 if (msg.ev === 'hud-simple-reply') {

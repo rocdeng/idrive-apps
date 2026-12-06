@@ -88,7 +88,7 @@ function ask(obj) {
             buf.split('\n').forEach(function (l) {
                 var m = null;
                 try { m = JSON.parse(l); } catch (e) {}
-                if (m && /^(cluster|hud|hud-size|hud-pos|hud-keep-shown|hud-simple|hud-fade)-reply$/.test(m.ev)) { s.end(); resolve(m); }
+                if (m && /^(cluster|hud|hud-size|hud-pos|hud-keep-shown|hud-simple|hud-fade|carlife-scale)-reply$/.test(m.ev)) { s.end(); resolve(m); }
             });
         });
         s.on('error', reject);
@@ -154,6 +154,12 @@ function ok(name, cond) {
     r = await ask({ cmd: 'hud-fade', hud_edge_fade_pct: 15 });
     state = fs.readFileSync(STATE, 'utf8');
     ok('保存 HUD 羽化档位', r.ok && r.hud_edge_fade_pct === 15 && /hud_edge_fade_pct = 15\n/.test(state));
+    r = await ask({ cmd: 'carlife-scale', carlife_scale_pct: 85 });
+    state = fs.readFileSync(STATE, 'utf8');
+    ok('CarLife 全屏地图大小：保存 85 %，其他地图设置原样', r.ok && r.carlife_scale_pct === 85 &&
+        /carlife_scale_pct = 85\n/.test(state) && /hud_edge_fade_pct = 15\n/.test(state));
+    r = await ask({ cmd: 'carlife-scale', carlife_scale_pct: 70 });
+    ok('CarLife 全屏地图大小：91/85/80 以外拒绝', !r.ok && /carlife_scale_pct = 85\n/.test(fs.readFileSync(STATE, 'utf8')));
     r = await ask({ cmd: 'hud-fade', hud_edge_fade_pct: 31 });
     ok('拒绝无效的羽化强度', !r.ok && fs.readFileSync(STATE, 'utf8') === state);
     ok('the local conf untouched by every setting', fs.readFileSync(CONF, 'utf8') === conf);
