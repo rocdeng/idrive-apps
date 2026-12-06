@@ -951,28 +951,6 @@
             }
           ]
         },
-        "101": {
-          "type": "button",
-          "name": "wocCarLifeScale",
-          "properties": {
-            "Visible": {
-              "value": 1,
-              "type": "UInt"
-            },
-            "Focusable": {
-              "value": 3,
-              "type": "UInt"
-            }
-          },
-          "rows": [
-            {
-              "Text": {
-                "value": "Full-screen map size: —",
-                "type": "Text"
-              }
-            }
-          ]
-        },
         "34": {
           "type": "button",
           "name": "wocRestart",

@@ -145,8 +145,6 @@ class FakeRender extends LineServer {
         this.hudState = null;
         /* the HUD map kept shown over BMW's pop-ups (null: a tool without the field) */
         this.hudKeep = 0;
-        /* the CarLife full-screen map size (null: a tool without it) */
-        this.carlifeScale = null;
         this._showTimer = null;
     }
 
@@ -174,7 +172,6 @@ class FakeRender extends LineServer {
             if (this.hudFade !== null) s.hud_edge_fade_pct = this.hudFade || 0;
             if (this.hudKeep !== null) s.hud_keep_shown = this.hudKeep;
         }
-        if (this.carlifeScale !== null) s.carlife_scale_pct = this.carlifeScale;
         if (this.hide !== null) {
             s.hide_bmw_guidance = this.hide;
             s.guide_disabled = this.guideDisabled;
@@ -227,10 +224,6 @@ class FakeRender extends LineServer {
             if (msg.hud_edge_fade_pct !== undefined && this.hudFade !== null) this.hudFade = Number(msg.hud_edge_fade_pct);
             if (msg.hud_keep_shown !== undefined && this.hudKeep !== null) this.hudKeep = Number(msg.hud_keep_shown);
             if (!this.statusDelayMs) this._broadcast(this._status());
-        }
-        if (msg.cmd === 'carlife' && msg.carlife_scale_pct !== undefined && this.carlifeScale !== null) {
-            this.carlifeScale = Number(msg.carlife_scale_pct);
-            this._broadcast(this._status());
         }
     }
 }
@@ -314,8 +307,7 @@ class FakePatch extends LineServer {
             pending: this.pending, conflict: this.conflict, recovered: this.recovered, removed: this.removed, aa: this.aa,
             removable: this.removable !== null ? this.removable : this.pending === 'apply' || (!this.pending && ['patched', 'unknown', 'error'].includes(this.state)),
             busy: this.busy ? 'carplay' : this.aa.state === 'busy' ? 'aa' : this._rebooting ? 'restart' : null,
-            restart: this.restart, wifi: this.wifi, own_settings: this._ownSettings(),
-            carlife: this.carlife || undefined };
+            restart: this.restart, wifi: this.wifi, own_settings: this._ownSettings() };
     }
 
     _ownSettings() {
@@ -381,7 +373,7 @@ class FakePatch extends LineServer {
         const MAP = { cluster: ['cluster'], hud: ['hud'], 'hud-size': ['hud_width_pct'], 'hud-pos': ['hud_offset_x', 'hud_offset_y'],
             'hud-simple-size': ['hud_simple_width_pct'], 'hud-simple-pos': ['hud_simple_offset_x', 'hud_simple_offset_y'],
             'hud-simple-font': ['hud_simple_font_pct'], 'hud-simple-style': ['hud_simple_style'],
-            'hud-keep-shown': ['hud_keep_shown'], 'hud-fade': ['hud_edge_fade_pct'], 'carlife-scale': ['carlife_scale_pct'] };
+            'hud-keep-shown': ['hud_keep_shown'], 'hud-fade': ['hud_edge_fade_pct'] };
         if (MAP[msg.cmd] || msg.cmd === 'hud-simple') {
             if (!('profile' in msg) ? this._ownSettings() : this.current === undefined || msg.profile !== this.current ||
                     (msg.own === 1) !== !!(msg.profile && this.own[msg.profile])) {
@@ -409,7 +401,7 @@ class FakePatch extends LineServer {
         }
         if (MAP[msg.cmd]) {
             const v = (msg.cmd === 'hud-pos' || msg.cmd === 'hud-simple-pos') ? [msg.hud_x, msg.hud_y]
-                : [(msg.cmd === 'hud-size' || msg.cmd === 'hud-simple-size') ? msg.hud_width_pct : msg.cmd === 'hud-simple-font' ? msg.hud_font_pct : msg.cmd === 'hud-simple-style' ? msg.style : msg.cmd === 'hud-fade' ? msg.hud_edge_fade_pct : msg.cmd === 'carlife-scale' ? msg.carlife_scale_pct : msg.on];
+                : [(msg.cmd === 'hud-size' || msg.cmd === 'hud-simple-size') ? msg.hud_width_pct : msg.cmd === 'hud-simple-font' ? msg.hud_font_pct : msg.cmd === 'hud-simple-style' ? msg.style : msg.cmd === 'hud-fade' ? msg.hud_edge_fade_pct : msg.on];
             this.map = Object.assign({}, this.map);
             MAP[msg.cmd].forEach((k, i) => { this.map[k] = v[i]; });
             if (msg.cmd === 'hud' && msg.on === 1 && 'hud_simple' in this.map) this.map.hud_simple = 0;

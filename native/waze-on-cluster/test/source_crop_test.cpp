@@ -186,13 +186,18 @@ int main()
         for (uint32_t x = 0; x < 320; ++x)
             img[y * 320 + x] = (uint8_t)((x * 17 + y * 9) % 100);
     expect(woc::detect_largest_card_crop(img.data(), 320, 320, 120, 1920, 720, 1088, 480, &dr, &kind) &&
-           dr.x == 436 && dr.y == 96 && dr.w == 1196 && dr.h == 528 && std::string(kind) == "full-screen",
+           dr.x == 560 && dr.y == 120 && dr.w == 1360 && dr.h == 600 && std::string(kind) == "full-screen",
            "detects synthetic full-screen map: a window centred on the map, at split-screen scale");
     /* The window keeps the cluster's shape and lies inside the map area. */
     {
+        /* Centred on the car (63 % across, 73 % down the map: 1264,525), held inside the map. */
         woc::CropRect w = woc::full_screen_window(148, 0, 1920, 720, 1920, 720, 1088, 480);
-        expect(w.x == 436 && w.y == 96 && w.w == 1196 && w.h == 528 && w.x >= 148 && w.x + w.w <= 1920,
-               "full-screen window: 1196x528 at 436,96");
+        expect(w.x == 560 && w.y == 120 && w.w == 1360 && w.h == 600,
+               "full-screen window: 1360x600 at 560,120 by default (80 %), the car near its middle");
+        woc::CropRect w91 = woc::full_screen_window(148, 0, 1920, 720, 1920, 720, 1088, 480, 91);
+        expect(w91.x == 666 && w91.y == 192 && w91.w == 1196 && w91.h == 528 &&
+                   1264 - w91.x == w91.w / 2 && w91.y + w91.h == 720,
+               "full-screen window at 91 %: the car in the middle across, the bottom of the map kept");
         woc::CropRect small = woc::full_screen_window(0, 0, 640, 240, 640, 240, 1088, 480);
         expect(small.valid() && small.x + small.w <= 640 && small.y + small.h <= 240,
                "full-screen window: a small picture stays inside it");
@@ -201,13 +206,9 @@ int main()
         expect(w85.w == 1280 && w85.h == 564 && w80.w == 1360 && w80.h == 600 &&
                    w80.x >= 148 && w80.x + w80.w <= 1920 && w80.y + w80.h <= 720,
                "full-screen window: 1280x564 at 85 %, 1360x600 at 80 %");
-        /* The app's scale reaches the full-screen map only: a split card keeps its fit. */
-        woc::carlife_scale_pct().store(80);
-        expect(woc::full_screen_window(148, 0, 1920, 720, 1920, 720, 1088, 480).w == 1360,
-               "full-screen window: the app's scale (80 %) by default");
+        /* A split card keeps its own fit: the full-screen size does not reach it. */
         woc::CropRect card = woc::fit_aspect_rect(706, 13, 1906, 707, 1920, 720, 1088, 480);
-        expect(card.w == 1200, "split card: the app's scale does not change it");
-        woc::carlife_scale_pct().store(91);
+        expect(card.w == 1200, "split card: its own fit, not the full-screen size");
     }
 
     /* NV12 map speed-dial verification: rejects Settings/Music/Launcher,

@@ -13,9 +13,8 @@
 
 namespace woc {
 
-const char *const kMapStateKeys[8] = {"cluster",      "hud",          "hud_width_pct",
-                                      "hud_offset_x", "hud_offset_y", "hud_keep_shown", "hud_edge_fade_pct",
-                                      "carlife_scale_pct"};
+const char *const kMapStateKeys[7] = {"cluster",      "hud",          "hud_width_pct",
+                                      "hud_offset_x", "hud_offset_y", "hud_keep_shown", "hud_edge_fade_pct"};
 
 namespace {
 
@@ -39,8 +38,6 @@ bool valid(const std::string &key, const std::string &value)
         return v >= -800 && v <= 800;
     if (key == "hud_edge_fade_pct")
         return v >= 0 && v <= 30;
-    if (key == "carlife_scale_pct")
-        return v >= 50 && v <= 100;
     return v == 0 || v == 1;
 }
 

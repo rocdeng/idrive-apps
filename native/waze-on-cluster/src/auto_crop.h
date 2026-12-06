@@ -12,7 +12,6 @@
 #include <stdlib.h>
 
 #include <algorithm>
-#include <atomic>
 #include <cmath>
 #include <vector>
 
@@ -99,33 +98,33 @@ inline bool detect_floating_nav_banner_grid(AtFn at, uint32_t dw, uint32_t dh)
 }
 
 /* The CarLife full-screen map's size on the cluster, in percent of its size
- * on the phone's screen: the app's choice (carlife_scale_pct: 91, 85 or 80;
- * any of 50-100 taken). 91 shows it as large as a split-screen card's crop. */
-inline std::atomic<unsigned> &carlife_scale_pct()
-{
-    static std::atomic<unsigned> pct{91};
-    return pct;
-}
+ * on the phone's screen: 80 % shows 1360x600 of the map, which reads well on
+ * the cluster (seen on the car). */
+static constexpr unsigned kCarlifeFullScreenPct = 80;
 
 /* Full-screen map: not the whole screen, which would shrink the map to about
  * two thirds on the cluster and bring the phone's own turn card, speed dial,
- * buttons and overview map with it, but an out_w:out_h window centred on the
- * map area [bx0, bx1) x [by0, by1), out_w * 100 / pct wide (pct 0: the app's
- * carlife_scale_pct): 1196x528 at 91 %, 1280x564 at 85 %, 1360x600 at 80 %.
- * A map area smaller than the window gets its whole fit. */
+ * buttons and overview map with it, but an out_w:out_h window out_w * 100 /
+ * pct wide (pct 0: kCarlifeFullScreenPct): 1360x600 at 80 %, 1196x528 at
+ * 91 %. It is centred on the car: Baidu Maps following
+ * the car keeps it at about 63 % across and 73 % down the map area [bx0, bx1)
+ * x [by0, by1) (the 2D and 3D views, navigating and cruising alike), and the
+ * window is then held inside the map area. A map area smaller than the
+ * window gets its whole fit. */
 inline CropRect full_screen_window(uint32_t bx0, uint32_t by0, uint32_t bx1, uint32_t by1,
                                    uint32_t src_w, uint32_t src_h, uint32_t out_w, uint32_t out_h,
                                    unsigned pct = 0)
 {
     if (!pct)
-        pct = carlife_scale_pct().load();
+        pct = kCarlifeFullScreenPct;
     pct = std::max(50u, std::min(100u, pct));
     const uint32_t rw = (uint32_t)(((uint64_t)out_w * 100 + pct / 2) / pct) & ~1u;
     const uint32_t rh = (uint32_t)(((uint64_t)rw * out_h + out_w / 2) / out_w) & ~1u;
     if (bx1 <= bx0 || by1 <= by0 || rw > bx1 - bx0 || rh > by1 - by0)
         return fit_aspect_rect(bx0, by0, bx1, by1, src_w, src_h, out_w, out_h);
-    const uint32_t cx = (bx0 + bx1) / 2, cy = (by0 + by1) / 2;
-    uint32_t rx = (cx - rw / 2) & ~1u, ry = (cy - rh / 2) & ~1u;
+    const uint32_t cx = bx0 + (bx1 - bx0) * 63 / 100, cy = by0 + (by1 - by0) * 73 / 100;
+    uint32_t rx = cx > bx0 + rw / 2 ? (cx - rw / 2) & ~1u : bx0;
+    uint32_t ry = cy > by0 + rh / 2 ? (cy - rh / 2) & ~1u : by0;
     if (rx < bx0) rx = (bx0 + 1) & ~1u;
     if (ry < by0) ry = (by0 + 1) & ~1u;
     if (rx + rw > bx1) rx = (bx1 - rw) & ~1u;

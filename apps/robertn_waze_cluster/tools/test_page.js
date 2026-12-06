@@ -314,7 +314,7 @@ async function main() {
         'wocHeadCarPlay CarPlay', 'wocStatus Status: Connecting…', 'wocEnable Patch', 'wocDisable Remove patch', 'wocWifi ', 'wocWifiHint ',
         'wocHeadAa Android Auto', 'wocAaStatus Status: Connecting…', 'wocAaEnable Patch', 'wocAaDisable Remove patch',
         'wocAaZoom Zoom: —', 'wocAaZoomOut Zoom out', 'wocAaZoomIn Zoom in', "wocAaCard Hide phone's turn card",
-        'wocHeadCarLife CarLife', 'wocCarLifeStatus Status: Connecting…', 'wocCarLifeEnable On', 'wocCarLifeDisable Off', 'wocCarLifeScale Full-screen map size: —',
+        'wocHeadCarLife CarLife', 'wocCarLifeStatus Status: Connecting…', 'wocCarLifeEnable On', 'wocCarLifeDisable Off',
         'wocRestart Restart head unit', 'wocRestartStatus '],
         'the main page: five sections, in order');
     assert.deepStrictEqual(xmlIds('1').map(([id, type]) => `${id} ${type}`).sort(),
@@ -397,7 +397,7 @@ async function main() {
         await until('page shows the map', () => byName.wocMap.text === `Cluster map: Showing ${RENDER_PAGE} — ${RENDER_FPS}` && status.text === 'Status: Patched');
         assert(!logs.some((l) => /^error/.test(l)), logs.filter((l) => /^error/.test(l)).join('\n'));
         const bound = logs.filter((l) => l.startsWith('info: BIND OK: ')).map((l) => l.split(' ')[3]).sort();
-        assert.deepStrictEqual(bound, ['wocAaCard', 'wocAaDisable', 'wocAaEnable', 'wocAaZoomIn', 'wocAaZoomOut', 'wocCapture', 'wocCarLifeDisable', 'wocCarLifeEnable', 'wocCarLifeScale', 'wocDisable', 'wocEnable',
+        assert.deepStrictEqual(bound, ['wocAaCard', 'wocAaDisable', 'wocAaEnable', 'wocAaZoomIn', 'wocAaZoomOut', 'wocCapture', 'wocCarLifeDisable', 'wocCarLifeEnable', 'wocDisable', 'wocEnable',
             'wocGuide', 'wocHudCentre', 'wocHudDown', 'wocHudFade', 'wocHudFont', 'wocHudKeep', 'wocHudLeft', 'wocHudRight', 'wocHudStyle', 'wocHudUp', 'wocLogs', 'wocLogsSave', 'wocProfile',
             'wocHudValidation', 'wocRestart'].sort(),
             'bound buttons and checkbox');

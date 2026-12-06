@@ -2741,24 +2741,6 @@ function handle(line, sock) {
         saveMapSettings(sock, 'hud-fade-reply', { hud_edge_fade_pct: fade }, 'the HUD map edge fade');
         return;
     }
-    /* The CarLife full-screen map's size: the car's, not a driver's (not in
-     * MAP_KEYS or the profiles); the render reads it from MAP_STATE at its start. */
-    if (msg.cmd === 'carlife-scale') {
-        var scale = msg.carlife_scale_pct;
-        if (scale !== 91 && scale !== 85 && scale !== 80) {
-            reply(sock, { ev: 'carlife-scale-reply', ok: false, reason: 'CarLife map size must be 91, 85 or 80 %' });
-            return;
-        }
-        try {
-            rewriteConf(MAP_STATE, { carlife_scale_pct: scale }, []);
-            log('the CarLife full-screen map size: carlife_scale_pct ' + scale + ' (saved for the next start)');
-            reply(sock, { ev: 'carlife-scale-reply', ok: true, carlife_scale_pct: scale });
-        } catch (e) {
-            log('saving the CarLife full-screen map size failed: ' + e.message);
-            reply(sock, { ev: 'carlife-scale-reply', ok: false, reason: e.message });
-        }
-        return;
-    }
     if (msg.cmd === 'hud-keep-shown') {
         if (msg.on !== 0 && msg.on !== 1) { reply(sock, { ev: 'hud-keep-shown-reply', ok: false, reason: 'on must be 0 or 1' }); return; }
         saveMapSettings(sock, 'hud-keep-shown-reply', { hud_keep_shown: msg.on }, 'the HUD map over pop-ups');

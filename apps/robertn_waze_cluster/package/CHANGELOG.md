@@ -2,6 +2,8 @@
 
 ## Unreleased
 
+去掉 CarLife 分区的「全屏地图大小」按钮，全屏地图改为固定 80%（需配套 waze-on-cluster 0.14.43）。
+
 ## 0.6.45
 
 CarLife 分区新增「全屏地图大小」按钮，在 91%、85%、80% 之间切换，只影响 CarLife 全屏导航时仪表上的地图（需配套 waze-on-cluster 0.14.42）。
