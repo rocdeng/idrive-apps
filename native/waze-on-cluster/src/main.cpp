@@ -378,6 +378,12 @@ int serve(Config cfg)
     AltScreen::State alt_state = AltScreen::Unknown;
     int64_t alt_read_ms = 0, next_hud_sample_ms = 0;
     bool sample_hud = false, hud_selected = false, was_hud_stream_active = false;
+    /* CarLife on a non-map screen (auto-crop): the map holds a copy of the
+     * last picture made right after a probe saw a map screen; without one
+     * the stock map shows. */
+    std::vector<uint8_t> map_hold, map_hold_send;
+    uint64_t map_hold_probes = 0, map_hold_id = 0;
+    bool holding = false;
     bool hud_disconnect_published = false;
     int hud_sample_log = 0;   /* 0: none yet, 1: ok, -1: failed */
     struct stat map_stamp = {};
@@ -433,7 +439,27 @@ int serve(Config cfg)
                 }
                 next_hud_sample_ms = now + kHudSampleIntervalMs;
             }
-            if (same)
+            const bool suppressed = producer.cluster_suppressed();
+            if (!suppressed) {
+                holding = false;
+                /* A whole picture taken right after a probe saw a map screen. */
+                const uint64_t probes = producer.map_probes();
+                if (probes != map_hold_probes && !same && !part.set()) {
+                    map_hold_probes = probes;
+                    map_hold = frame;
+                }
+            }
+            if (suppressed && !map_hold.empty()) {
+                if (!holding) {
+                    log_info("render: CarLife shows no map: the map holds its last map picture");
+                    holding = true;
+                    map_hold_id = id;
+                    map_hold_send = map_hold;   /* offer takes the buffer */
+                    feed.offer(&map_hold_send, map_hold_id, now);
+                } else {
+                    feed.repeat(map_hold_id, now);
+                }
+            } else if (same)
                 feed.repeat(id, now);
             else if (part.set())
                 feed.offer_part(&frame, id, part, now);
@@ -474,9 +500,16 @@ int serve(Config cfg)
         }
         was_hud_stream_active = hud_stream_active;
         const VideoProducer::StreamState st = producer.update_live(live, now);
+        if (!live && !map_hold.empty()) {
+            /* The stream ended: its map picture is not held into the next one. */
+            map_hold.clear();
+            map_hold.shrink_to_fit();
+            holding = false;
+        }
         const bool map_wants_frames = feed.wants_frames();
         producer.set_pictures(map_wants_frames || sample_hud);
-        const Picture cluster_pic = producer.cluster_suppressed() ? Picture::Blank : st.picture;
+        /* Non-map screen with no map picture yet to hold: the stock map. */
+        const Picture cluster_pic = producer.cluster_suppressed() && map_hold.empty() ? Picture::Blank : st.picture;
         feed.set_stream(live, st.frozen, cluster_pic);
         feed.set_picture_coming(producer.picture_pending());
         const bool renderer_ev = feed.poll(now, p, feed_fds_from);

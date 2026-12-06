@@ -243,6 +243,7 @@ struct Decoder::State {
     AutoCropTracker auto_crop;
     bool auto_crop_active = false;
     bool auto_crop_failed = false;
+    uint64_t map_probes = 0;     /* auto-crop probes that saw a map screen */
     uint16_t seen_w = 0, seen_h = 0; /* the picture size last logged */
     /* The size of the sequence the last SPS started, as DecodeHeader reads
      * it; 0 x 0 when it could not. */
@@ -1025,10 +1026,12 @@ void Decoder::State::probe_auto_crop(mfxFrameSurface1 *in, const mfxFrameInfo &o
                  own.CropW, own.CropH, ar.x, ar.y, ar.w, ar.h, kind ? kind : "card");
         have_last = false;
     }
+    if (detected && !non_map)
+        map_probes++;
     if (auto_crop.non_map() != was_non_map) {
         log_info(auto_crop.non_map()
-                     ? "decoder: auto-crop: non-map screen (%s), pausing cluster & HUD map (HUD sampling active)"
-                     : "decoder: auto-crop: map returned (%s), resuming cluster & HUD map",
+                     ? "decoder: auto-crop: non-map screen (%s): the cluster and HUD map hold the last map picture"
+                     : "decoder: auto-crop: map returned (%s): the cluster and HUD map follow it again",
                  kind ? kind : "unknown");
     }
     const CropRect &ar = auto_crop.active();
@@ -1228,5 +1231,7 @@ bool Decoder::cluster_suppressed() const
 {
     return s_ && s_->running && s_->auto_crop_active && !s_->auto_crop_failed && s_->auto_crop.non_map();
 }
+
+uint64_t Decoder::map_probes() const { return s_ ? s_->map_probes : 0; }
 
 }  // namespace woc

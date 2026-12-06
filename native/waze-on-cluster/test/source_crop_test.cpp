@@ -145,6 +145,18 @@ int main()
            "single transient probe does not flicker");
     expect(tracker.observe(true, {164, 84, 1200, 528}) && tracker.active().x == 164,
            "second confirming probe switches active crop");
+    /* A non-map screen holds the last map picture at the first probe; the
+     * map comes back after two map probes in a row. */
+    tracker.observe(true, {164, 84, 1200, 528}, true);
+    expect(tracker.non_map(), "non-map: held at the first probe");
+    tracker.observe(true, {164, 84, 1200, 528}, false);
+    expect(tracker.non_map(), "non-map: one map probe does not end the hold");
+    tracker.observe(true, {164, 84, 1200, 528}, false);
+    expect(!tracker.non_map(), "non-map: two map probes in a row end the hold");
+    tracker.observe(true, {164, 84, 1200, 528}, true);
+    tracker.observe(true, {164, 84, 1200, 528}, false);
+    tracker.observe(true, {164, 84, 1200, 528}, true);
+    expect(tracker.non_map(), "non-map: a map probe between two non-map ones keeps the hold");
 
     /* Synthetic 320x120 Y plane: right-split (wallpaper=120, dark cards=30). */
     std::vector<uint8_t> img(320 * 120, 120);

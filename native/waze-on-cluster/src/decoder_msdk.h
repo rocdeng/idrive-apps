@@ -216,10 +216,13 @@ public:
     crk::Spread vpp_us() const;
     /* Whether the current or last sequence outputs in display order. */
     bool display_order() const;
-    /* True when auto-crop detected a non-map page (e.g. music app with
-     * floating nav banner) so the cluster should yield back to stock while
-     * HUD sampling continues. */
+    /* True when auto-crop detected a non-map page (settings, a music app
+     * with the floating nav banner, ...): the cluster and HUD map hold the
+     * last map picture while HUD sampling continues. */
     bool cluster_suppressed() const;
+    /* Auto-crop probes that saw a map screen so far: a picture made right
+     * after it went up is a map picture to hold. */
+    uint64_t map_probes() const;
 
     /* Called with each SPS of an access unit the decoder takes, from
      * feed() and flush(). */

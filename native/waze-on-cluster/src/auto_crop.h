@@ -418,7 +418,13 @@ public:
             candidate_hits_ = 0;
             return changed;
         }
+        /* A non-map screen holds the last map picture at once (a probe comes
+         * only every interval, and holding a map picture is harmless); the
+         * map comes back after kConfirmHits map probes in a row. */
         if (non_map == non_map_) {
+            non_map_hits_ = 0;
+        } else if (non_map) {
+            non_map_ = true;
             non_map_hits_ = 0;
         } else if (non_map_hits_ > 0 && non_map == non_map_candidate_) {
             if (++non_map_hits_ >= kConfirmHits) {
