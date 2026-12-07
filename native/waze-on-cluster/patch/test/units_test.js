@@ -228,7 +228,8 @@ console.log('ok   the DLT capture in patchd (root, after dlt.service, restored a
     var real = { 'woc-recovery': process.env.WOC_WATCHER, 'woc-journal': process.env.WOC_JOURNAL_KEEPER };
     if (!real['woc-recovery'] || !real['woc-journal']) { console.log('note: WOC_WATCHER or WOC_JOURNAL_KEEPER unset: the daemons\' own --check not run'); return; }
     function run(bin, args) { return cp.spawnSync(real[bin], args, { encoding: 'utf8', timeout: 5000, env: Object.assign({}, process.env, { WOC_STATE_DIR: '/nonexistent' }) }); }
-    assert.strictEqual(checked.length, 5, 'every unit command checked');
+    // 本 fork 的监控 unit 直接运行 recovery.js，不经 woc-recovery，所以少一条
+    assert.strictEqual(checked.length, 4, 'every unit command checked');
     checked.forEach(function (x) {
         var r = run(x.bin, ['--check', x.mode]);
         assert.deepStrictEqual([r.status, r.stdout], [0, x.mode + '\n'], x.bin + ' --check ' + x.mode);
