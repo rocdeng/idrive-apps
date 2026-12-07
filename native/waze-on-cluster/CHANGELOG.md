@@ -2,6 +2,8 @@
 
 ## Unreleased
 
+## 0.15.2
+
 同步上游到 waze-on-cluster 0.15.1 / cluster-render 0.9.2：
 
 - 仪表地图上新增转向卡片，显示下一个转向、到达时间和剩余时间（BMW 导航和 CarPlay 导航时）；默认在地图上方，可在应用里改到箭头下方或关闭。Android Auto 下默认不显示，选了位置才显示。
