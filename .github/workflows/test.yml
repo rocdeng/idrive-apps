@@ -159,6 +159,12 @@ jobs:
             ref=refs/tags/waze-on-cluster@$version
             git fetch --no-tags --depth=1 https://github.com/robertnisipeanu/idrive-apps.git "$ref:$ref"
           done
+      # the daemons' toolchain, the one daemon/rust-toolchain.toml pins
+      # (rustup is preinstalled on the runner); make target builds them in
+      # Docker in the release jobs
+      - if: needs.changes.outputs.waze-on-cluster == 'true'
+        working-directory: native/waze-on-cluster/daemon
+        run: rustup toolchain install "$(sed -n 's/^channel = "\(.*\)"$/\1/p' rust-toolchain.toml)" --profile minimal --component clippy
       - if: needs.changes.outputs.waze-on-cluster == 'true'
         run: make -C native/waze-on-cluster test
       - run: node apps/robertn_waze_cluster/tools/test_control.js

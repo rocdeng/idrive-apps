@@ -104,6 +104,8 @@ const CARLIFE_STATUS_NAME = 'wocCarLifeStatus';
 const CARLIFE_ENABLE_NAME = 'wocCarLifeEnable';
 const CARLIFE_DISABLE_NAME = 'wocCarLifeDisable';
 const GUIDE_NAME = 'wocGuide';
+const TURN_CARD_NAME = 'wocTurnCard';
+const TURN_CARD_SHOW_NAME = 'wocTurnCardShow';
 const HEAD_GENERAL_NAME = 'wocHeadGeneral';
 const HEAD_HUD_NAME = 'wocHeadHud';
 const HUD_NAME = 'wocHud';
@@ -242,7 +244,7 @@ class WazeClusterApp extends OnlineApp {
         }
         const names = [STATUS_NAME, MAP_NAME, RESTART_STATUS_NAME, ENABLE_NAME, DISABLE_NAME, WIFI_NAME, WIFI_HINT_NAME, AA_STATUS_NAME,
             AA_ENABLE_NAME, AA_DISABLE_NAME, AA_ZOOM_NAME, AA_ZOOM_OUT_NAME, AA_ZOOM_IN_NAME, AA_CARD_NAME,
-            CARLIFE_STATUS_NAME, CARLIFE_ENABLE_NAME, CARLIFE_DISABLE_NAME, RESTART_NAME, GUIDE_NAME,
+            CARLIFE_STATUS_NAME, CARLIFE_ENABLE_NAME, CARLIFE_DISABLE_NAME, RESTART_NAME, GUIDE_NAME, TURN_CARD_NAME, TURN_CARD_SHOW_NAME,
             HEAD_GENERAL_NAME, HEAD_HUD_NAME, SHOW_ON_NAME, PROFILE_NAME, PROFILE_STATUS_NAME, HUD_NAME, HUD_VALIDATION_NAME, HUD_KEEP_NAME, HUD_SIZE_NAME, HUD_FADE_NAME, HUD_FONT_NAME, HUD_STYLE_NAME, HUD_POS_NAME]
             .concat(Object.values(HUD_MOVE_NAMES), [HUD_CENTRE_NAME, CAPTURE_NAME, CAPTURE_STATUS,
                 LOGS_NAME, LOGS_SAVE, LOGS_STATUS, LOGS_QR, LOGS_URL], LOGS_ROW_NAMES);
@@ -271,6 +273,9 @@ class WazeClusterApp extends OnlineApp {
             delete this._written[`selected:${GUIDE_NAME}`];
             this._control.toggleGuidance();
         });
+        /* the turn card over the map: off, below the arrow, at the top, in turn */
+        this._bind(TURN_CARD_NAME, () => this._control.nextTurnCard());
+        this._bind(TURN_CARD_SHOW_NAME, () => this._control.showTurnCardExample());
         this._bind(HUD_KEEP_NAME, () => {
             /* as for the turn box: the render's answer decides the tick */
             delete this._written[`selected:${HUD_KEEP_NAME}`];
@@ -637,6 +642,10 @@ class WazeClusterApp extends OnlineApp {
         this._setEnabled(GUIDE_NAME, hide !== null && !unavailable && c.clusterOn() !== false);
         this._write(GUIDE_NAME, t("Hide BMW's turn box"));
         this._setSelected(GUIDE_NAME, !!hide && !unavailable);
+        this._write(TURN_CARD_NAME, c.turnCardText());
+        this._setEnabled(TURN_CARD_NAME, c.canSetTurnCard());
+        this._write(TURN_CARD_SHOW_NAME, t('Show an example'));
+        this._setEnabled(TURN_CARD_SHOW_NAME, c.canShowTurnCardExample());
         this._write(HUD_NAME, c.hudText());
         const validation = this._simpleHud.validationProgress();
         this._write(HUD_VALIDATION_NAME, validation ? t('Stop HUD validation ({0}/{1})', validation[0], validation[1]) : t('Run HUD validation (parked)'));

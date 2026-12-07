@@ -143,6 +143,15 @@ CarLife 分区新增「全屏地图大小」按钮，在 91%、85%、80% 之间�
 普通 HUD 地图支持边缘羽化，默认关闭，可选轻度、中度和强度，并随驾驶员设置保存。
 
 HUD 简洁模式在左上角显示已确认的红绿灯倒计时，在左下角显示有数据的限速。停车验证增加三个场景。
+## 0.7.0
+
+**Turn card** (At the top, the default, Below the arrow or Off) draws the
+next manoeuvre, the arrival time and the time left over the cluster map,
+over Android Auto's only once you choose a place; **Show an example** shows
+one for 10 seconds. With CarPlay, Apple Maps, Google Maps, Waze and Yandex
+Maps put the car's arrow in the middle of the cluster map.
+Requires the waze-on-cluster released with it.
+
 ## 0.6.21
 
 Starts sooner and uses less memory once the Store's deploy tool builds it with a fast start: half the code to load, and its first steps run side by side.

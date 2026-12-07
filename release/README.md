@@ -29,10 +29,21 @@ lines under `## <version>` (leaving an empty `## Unreleased`), writes each `"req
 that component has after this release, and commits `release: <id>@<version>,
 ...`. A version stamped but not published yet keeps its number at the next
 run. This fork keeps private release floors in `release/repo.json` so its
-components stay above the upstream release line. When a changed component
-would otherwise receive a version at or below its floor, `stamp` advances it
-by one patch above that floor. Update the floor when upstream advances before
-the next release. An app's package tree is `package/`; the build names it
+components stay above the upstream release line. No version goes below the highest of its component ever published:
+the greatest of the published catalog's `version` and `highest` of it, its
+tags `<id>@x.y.z` and the target's releases (drafts too), so a deleted
+release or tag leaves the catalog's `highest` and a lost catalog leaves
+the tags. `stamp` steps from that highest when it is above the tree's
+version; a version at or below it without its tag here gets the patch
+after it ("No changes." where its CHANGELOG has nothing new), unless its
+release is there to complete (one the published catalog does not list).
+It reads the published catalog and releases
+only with `MGU_PUBLISH` set (the Release workflow); without it, the tags.
+`publish` refuses a version not above it, except that version itself
+while its release is there to complete (not a draft) and no tag of it
+is here, or while its
+component is as its tag left it (a new folder or repository: the same
+source gives the same bytes). An app's package tree is `package/`; the build names it
 `<id>@<version>` inside the package.
 
 One version has exactly one artifact. Builds run on `git archive HEAD` with
@@ -49,7 +60,12 @@ entry's `artifact.url` is the asset's release download
 this repository is public, which a car without a GitHub sign-in downloads
 without GitHub's API and its rate limit, and the asset's API URL while it
 is private. `publish` lists the entries it carries over the same way, and
-publishes the catalog when only that changed. An app's `icon` is
+publishes the catalog when only that changed. Each entry lists as
+`highest` the highest version of its component ever published (Versions),
+never lowered; the Store's updater offers a car with a higher version that
+it did not install from this source (a build another repository published
+under the same id, or a local build) the catalog's version (mgu-store's
+`native/mgu-updater/README.md`, "Versions"). An app's `icon` is
 `<id>.png`, an asset of the release `catalog` beside `catalog.json`, with
 its `iconSha256`: the PNG its staged tree's `rhmiData/application.json`
 names on its first entry point (what the car's app list shows), uploaded
