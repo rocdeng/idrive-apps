@@ -171,8 +171,10 @@ int main()
     woc::CropRect dr;
     const char *kind = nullptr;
     expect(woc::detect_largest_card_crop(img.data(), 320, 320, 120, 1920, 720, 1088, 480, &dr, &kind) &&
-           dr.x >= 700 && dr.x <= 720 && dr.w >= 1180 && dr.w <= 1210,
-           "detects synthetic right-split map card");
+           dr.x >= 936 && dr.x <= 964 && dr.y >= 156 && dr.y <= 176 &&
+           dr.w >= 948 && dr.w <= 968 && dr.h >= 418 && dr.h <= 428 &&
+           std::string(kind) == "split-right",
+           "detects synthetic right-split map card with right-anchored 80% window");
     /* Synthetic left-split: map card on left, small card on right. */
     img.assign(320 * 120, 120);
     fill_card(2, 2, 24, 118, 80);

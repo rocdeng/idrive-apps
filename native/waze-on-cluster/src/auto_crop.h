@@ -132,6 +132,31 @@ inline CropRect full_screen_window(uint32_t bx0, uint32_t by0, uint32_t bx1, uin
     return CropRect(rx, ry, rw, rh);
 }
 
+/* Split-screen right map card: Baidu Maps places the car near ~72 % across
+ * the right card (to clear the left search bar) and the speedometer ring near
+ * y = 48..154. Anchoring an 80 %-width (~960x424) window to the card's right
+ * edge pulls the car closer to the BMW cluster centre (~64.5 %) and cleanly
+ * trims both the top speedometer/search bar and the bottom road-name pill. */
+inline CropRect split_right_window(uint32_t bx0, uint32_t by0, uint32_t bx1, uint32_t by1,
+                                   uint32_t src_w, uint32_t src_h, uint32_t out_w, uint32_t out_h)
+{
+    if (bx1 <= bx0 || by1 <= by0 || !out_w || !out_h)
+        return CropRect();
+    const uint32_t bw = bx1 - bx0;
+    const uint32_t bh = by1 - by0;
+    const uint32_t rw = (bw * 4 / 5) & ~1u;
+    const uint32_t rh = (uint32_t)(((uint64_t)rw * out_h + out_w / 2) / out_w) & ~1u;
+    if (rw < 16 || rh < 16 || rw > bw || rh > bh)
+        return fit_aspect_rect(bx0, by0, bx1, by1, src_w, src_h, out_w, out_h);
+    uint32_t rx = (bx1 - rw) & ~1u;
+    uint32_t ry = (by0 + (bh > rh ? (bh - rh) * 57 / 100 : 0)) & ~1u;
+    if (rx < bx0) rx = (bx0 + 1) & ~1u;
+    if (ry < by0) ry = (by0 + 1) & ~1u;
+    if (rx + rw > src_w) rx = (src_w - rw) & ~1u;
+    if (ry + rh > src_h) ry = (src_h - rh) & ~1u;
+    return CropRect(rx, ry, rw, rh);
+}
+
 /* Verifies that a CarLife 1920x720 candidate map card [card_x0, card_x1)
  * actually shows Baidu Maps (navigation or cruise) by detecting its circular
  * speed-dial ring in the top strip of the card on NV12 (Y + interleaved UV).
@@ -360,19 +385,25 @@ inline bool detect_largest_card_crop(const uint8_t *y_plane, size_t pitch,
         return false;
 
     /* A card as wide as the screen is the full-screen map: the same centred
-     * window as above. */
+     * window as above. A right-split card uses split_right_window (80 % width
+     * anchored right) so the car sits closer to the cluster centre without
+     * slicing the top speedometer ring. */
     const bool wide = r.w * 10 >= src_w * 7;
+    const bool right_split = !wide && (r.x + r.w / 2 > src_w / 2);
     if (wide) {
         const CropRect wr = full_screen_window(cx0, margin_y, cx1, src_h - margin_y, src_w, src_h, out_w, out_h);
         if (wr.valid())
             r = wr;
+    } else if (right_split) {
+        const CropRect sr = split_right_window(cx0, margin_y, cx1, src_h - margin_y, src_w, src_h, out_w, out_h);
+        if (sr.valid())
+            r = sr;
     }
     *out = r;
     if (kind) {
-        const uint32_t center_x = r.x + r.w / 2;
         if (wide)
             *kind = "full-screen";
-        else if (center_x > src_w / 2)
+        else if (right_split)
             *kind = "split-right";
         else
             *kind = "split-left";
