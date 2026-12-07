@@ -2,6 +2,16 @@
 
 ## Unreleased
 
+同步上游到 waze-on-cluster 0.15.1 / cluster-render 0.9.2：
+
+- 仪表地图上新增转向卡片，显示下一个转向、到达时间和剩余时间（BMW 导航和 CarPlay 导航时）；默认在地图上方，可在应用里改到箭头下方或关闭。Android Auto 下默认不显示，选了位置才显示。
+- CarPlay 的 Apple 地图、Google 地图、Waze 和 Yandex 地图把车的箭头放在仪表地图中间。
+- 仪表和 HUD 同时显示地图时，HUD 地图在仪表等待上传时改为压缩块传输，仪表地图帧率更高。需要 cluster-render 0.9.2。
+- 保存日志多收集一个 `kombi-net.txt`（车机到仪表的网络状态）；写到车机闪存的日志限速为每秒 512 字节。
+- 启动检查、日志保留改为上游的原生程序（`woc-recovery`、`woc-journal`）。
+
+本 fork 保留：崩溃监控（`waze-on-cluster-recovery.service`）仍用 `recovery.js` 的监控，不用上游只监控 carplay 和 aapd 的原生 `woc-recovery`，这样 CarLife 首次崩溃时仍会立即撤下内存补丁。CarLife 的裁切、非地图页保留最后一帧和简洁 HUD 的改动不变。
+
 ## 0.14.45
 
 导航风格 1 改为中心焦点布局：转向大箭头和距离放在中间，限速和测速在左，红绿灯在右，路名和出口牌居中；车道单独占一行，底部是细进度条，左边显示当前道路，右边显示 ETA。

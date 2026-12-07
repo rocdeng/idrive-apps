@@ -200,7 +200,8 @@ assert.deepStrictEqual(pd.ExecStopPost, ["-/bin/sh -c '[ -e /etc/systemd/system/
     "systemctl -q is-active waze-on-cluster-capture.service || exec /usr/bin/node /var/opt/waze-on-cluster/current/dlt_capture.js restore'"]);
 var rec = unit('waze-on-cluster-recovery.service');
 assert.strictEqual(rec.ExecStart.length, 1);
-fallback(rec.ExecStart[0], 'woc-recovery', 'recovery.js', '', RECOVERY_MODES);
+// 本 fork：监控用 recovery.js 的 watcher（含 carlife），不走原生 woc-recovery。
+assert.strictEqual(rec.ExecStart[0], '/usr/bin/node /var/opt/waze-on-cluster/current/recovery.js', 'the watcher is recovery.js, which watches carlife too');
 ['carplay', 'aapd'].forEach(function (svc) {
     var b = unit(svc === 'aapd' ? 'waze-on-cluster-aa-boot.service' : 'waze-on-cluster-boot.service').ExecStart;
     assert.strictEqual(b.length, 1);

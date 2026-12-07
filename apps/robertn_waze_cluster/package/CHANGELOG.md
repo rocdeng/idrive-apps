@@ -2,6 +2,8 @@
 
 ## Unreleased
 
+同步上游 0.7.0：新增「转向卡片」设置（地图上方〔默认〕、箭头下方、关闭），可「显示示例」预览 10 秒；Android Auto 下要先选位置才显示。CarPlay 下 Apple 地图、Google 地图、Waze 和 Yandex 地图的车辆箭头位于仪表地图中间。CarLife 和简洁 HUD 的设置不变。需配套本次发布的 waze-on-cluster。
+
 ## 0.6.46
 
 去掉 CarLife 分区的「全屏地图大小」按钮，全屏地图改为固定 80%（需配套 waze-on-cluster 0.14.43）。

@@ -279,7 +279,8 @@ function nsmShutdown(w, boot, states, crash, up) {
     assert.strictEqual(r.status, 0);
     if (fs.existsSync('/proc/self/fd/1')) {
         const outs = fs.readFileSync(where, 'utf8').trim().split('\n');
-        assert(outs.length === 2 && outs.every((o) => o.indexOf(run + path.sep) === 0) && fs.readdirSync(run).length === 0, outs.join(' '));
+        /* 本 fork 的 shutdown_mark.sh 还记录 carlife：carplay、aapd、carlife 各一次 */
+        assert(outs.length === 3 && outs.every((o) => o.indexOf(run + path.sep) === 0) && fs.readdirSync(run).length === 0, outs.join(' '));
     }
     /* recmgr deletes its restart record when it starts at the next boot. */
     try { fs.unlinkSync(info); } catch (e) {}
