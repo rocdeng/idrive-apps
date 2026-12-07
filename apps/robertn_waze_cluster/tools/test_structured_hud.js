@@ -437,12 +437,12 @@ async function main() {
         assert.deepStrictEqual(renderer.render(laneView, laneFont, null, 100, other), pixels, '风格 ' + other + ' 按风格 1 绘制');
     }
     const at = (x, y) => Array.from(pixels.slice((y * 800 + x) * 4, (y * 800 + x) * 4 + 4));
-    assert(at(572, 334)[3] > 0, '实线保持连续');
-    assert(at(459, 324)[3] > 0, '推荐车道也按数据画虚线');
-    assert.strictEqual(at(459, 337)[3], 0, '虚线分段间留空');
-    assert.strictEqual(at(685, 337)[3], 0, '未知边界不画线');
-    assert.deepStrictEqual(at(401, 405), [84, 245, 165, 255], '推荐车道显示绿色底线');
-    assert.strictEqual(at(367, 318)[3], 0, '推荐车道保持透明底');
+    assert(at(400, 246)[3] > 0, '实线保持连续');
+    assert(at(319, 240)[3] > 0, '推荐车道也按数据画虚线');
+    assert.strictEqual(at(319, 246)[3], 0, '虚线分段间留空');
+    assert.strictEqual(at(481, 246)[3], 0, '未知边界不画线');
+    assert.deepStrictEqual(at(278, 322), [61, 220, 151, 255], '推荐车道显示绿色底线');
+    assert.strictEqual(at(244, 240)[3], 0, '推荐车道保持透明底');
     assert.strictEqual(nav.snapshot({ lanes: [{ directions: [] }, lanes[2]] }).lanes.length, 2, '无箭头车道保留边界位置');
     console.log('通过：风格 1 推荐绿线、透明底、实际虚实边界与未知边界隐藏，非法风格编号按风格 1');
     testArrowLighting();
@@ -522,11 +522,11 @@ async function main() {
     }
     const cruiseFrame = renderer.render({ state: 'cruising', currentRoad: '云海路', speedLimitKmh: 30,
         trafficLight: { color: 'red', seconds: 23 } }, laneFont, null, 100, 3);
-    const bounds = (left, right) => {
+    const bounds = (frame, left, right) => {
         let minX = renderer.width, maxX = -1, top = -1, bottom = -1;
         for (let y = 0; y < renderer.height; y++) {
             for (let x = left; x < right; x++) {
-                if (cruiseFrame[(y * renderer.width + x) * 4 + 3] <= 4) continue;
+                if (frame[(y * renderer.width + x) * 4 + 3] <= 4) continue;
                 minX = Math.min(minX, x);
                 maxX = Math.max(maxX, x);
                 if (top < 0) top = y;
@@ -535,15 +535,17 @@ async function main() {
         }
         return { minX, maxX, top, bottom, mid: (top + bottom) / 2 };
     };
-    const rowBottom = Math.floor((188 + 36) * renderer.height / 272);
-    const rowMid = (164 + 36) * renderer.height / 272;
-    const [speed, road, traffic] = [[0, 367], [367, 650], [650, 800]].map(([left, right]) => bounds(left, right));
+    const rowBottom = Math.floor((189 + 36) * renderer.height / 272);
+    const rowMid = (166 + 36) * renderer.height / 272;
+    const [speed, road, traffic] = [[0, 115], [115, 620], [620, 800]].map(([left, right]) => bounds(cruiseFrame, left, right));
     for (const item of [speed, road, traffic]) {
         assert(Math.abs(item.mid - rowMid) <= 1.5, '巡航限速、路名、红绿灯垂直居中在同一条中线上');
     }
     assert(Math.abs(speed.bottom - rowBottom) <= 2, '最高的限速牌底边仍留在安全区靠下位置');
     assert(speed.maxX < road.minX, '限速在路名左侧并留空');
-    assert(Math.abs((speed.minX + road.maxX) / 2 - renderer.width / 2) <= 2, '限速和路名成组居中');
+    const cruiseSolo = renderer.render({ state: 'cruising', currentRoad: '云海路', speedLimitKmh: 30 }, laneFont, null, 100, 3);
+    const soloGroup = bounds(cruiseSolo, 0, renderer.width);
+    assert(Math.abs((soloGroup.minX + soloGroup.maxX) / 2 - renderer.width / 2) <= 2, '无红绿灯时限速和路名成组居中');
     const stockConfig = { minimumUpdateIntervalMs: 500, viewport: { maxElementCount: 1,
         includedTypes: ['INCLUDE_ACTIVE_MANEUVERS', 'INCLUDE_DESTINATIONS'] } };
     const calls = [];
@@ -698,7 +700,7 @@ async function main() {
         description: { text: '前方左转' }, distanceToDestination: 3079 } }] }] };
     engine.handleNav(nav.fromBmw(halfReply));
     await until(() => !engine.navBusy && publications.length === 2);
-    const barPx = Array.from(publications[1].frame.slice((267 * 800 + 480) * 4, (267 * 800 + 480) * 4 + 4));
+    const barPx = Array.from(publications[1].frame.slice((345 * 800 + 200) * 4, (345 * 800 + 200) * 4 + 4));
     assert(barPx[0] >= 250 && barPx[1] >= 250 && barPx[2] >= 250 && barPx[3] === 255, '同路口距离递减时进度条应推进显示白色填充');
     engine.handleNav(nav.fromBmw(reply));
     await until(() => !engine.navBusy && publications.length === 3);
@@ -987,22 +989,23 @@ async function main() {
             [[null, false], [null, false], ['bus', false]], '巡航车道进入 HUD 状态，没有推荐');
         assert(logs.includes('HUD lanes cruise: shown selectedLanes=3 recommended=0'), '记录巡航车道数量');
         const withLanes = frames[frames.length - 1];
-        // 车道画在路名和红绿灯之间：只在两者之间的列上多出像素，红绿灯不动。
-        const lit = (frame, x0, x1) => { let n = 0; for (let y = 0; y < 480; y++) for (let x = x0; x < x1; x++) if (frame[(y * 800 + x) * 4 + 3]) n++; return n; };
-        const trafficLeft = Math.floor(safePx(453 - 76));
-        assert.strictEqual(lit(withLanes, trafficLeft, 800), lit(noLanes, trafficLeft, 800), '红绿灯位置和样式不变');
-        let lanePixels = 0, laneLeft = 800, laneRight = 0;
-        for (let y = 0; y < 480; y++) for (let x = 0; x < trafficLeft; x++) {
+        // 巡航车道独立悬浮在上层居中，底栏红绿灯与路名位置不变。
+        const splitY = Math.floor((120 + 36) * 480 / 272);
+        const litBottom = (frame, x0, x1) => { let n = 0; for (let y = splitY; y < 480; y++) for (let x = x0; x < x1; x++) if (frame[(y * 800 + x) * 4 + 3]) n++; return n; };
+        const trafficLeft = Math.floor(safePx(453 - 96));
+        assert.strictEqual(litBottom(withLanes, trafficLeft, 800), litBottom(noLanes, trafficLeft, 800), '红绿灯位置和样式不变');
+        let lanePixels = 0, laneBottom = 0;
+        for (let y = 0; y < splitY; y++) for (let x = 0; x < 800; x++) {
             const p = (y * 800 + x) * 4;
-            if (withLanes[p] === 125 && withLanes[p + 1] === 131 && withLanes[p + 2] === 140) { lanePixels++; laneLeft = Math.min(laneLeft, x); laneRight = Math.max(laneRight, x); }
+            if (withLanes[p] === 182 && withLanes[p + 1] === 190 && withLanes[p + 2] === 202) { lanePixels++; laneBottom = Math.max(laneBottom, y); }
         }
-        assert(lanePixels > 50, '巡航画出灰色车道箭头');
-        let roadRight = 0;
-        for (let y = 0; y < 480; y++) for (let x = 0; x < laneLeft; x++) {
+        assert(lanePixels > 50, '巡航上层画出独立车道箭头');
+        let roadTop = 480;
+        for (let y = splitY; y < 480; y++) for (let x = 0; x < trafficLeft; x++) {
             const p = (y * 800 + x) * 4;
-            if (withLanes[p] === 255 && withLanes[p + 1] === 255 && withLanes[p + 2] === 255 && withLanes[p + 3] === 255) roadRight = Math.max(roadRight, x);
+            if (withLanes[p] === 255 && withLanes[p + 1] === 255 && withLanes[p + 2] === 255 && withLanes[p + 3] === 255) roadTop = Math.min(roadTop, y);
         }
-        assert(roadRight > 0 && roadRight < laneLeft && laneRight < trafficLeft, '车道在路名右边、红绿灯左边');
+        assert(laneBottom > 0 && laneBottom < roadTop, '巡航车道在底栏路名上方独立居中');
         // 投屏帧断了，但车机还有车道：照样显示车道。
         cruiseAlerts = null;
         await tick();
@@ -1071,10 +1074,10 @@ async function main() {
         assert.strictEqual(camEngine.lastNav, lastNavAt, '刷新图像提示不能延长导航数据的有效期');
         camEngine.stop();
     }
-    // 风格 1 的限速牌和风格 2、3 一样是红圈白底：顶栏牌圆心（434, 20）左边 11 单位是白色牌面。
+    // 风格 1 的限速牌和风格 2、3 一样是红圈白底：左翼牌圆心（34, 34）左边 13 单位是白色牌面。
     {
         const frame = renderer.render({ state: 'navigating', direction: 'straight', distanceM: 735, speedLimitKmh: 40 }, laneFont, null, 100, 1);
-        const p = (Math.floor((20 + 36) * 480 / 272) * 800 + Math.floor((434 - 11 + 0.5) * 800 / 454)) * 4;
+        const p = (Math.floor((34 + 36) * 480 / 272) * 800 + Math.floor((34 - 13 + 0.5) * 800 / 454)) * 4;
         assert.deepStrictEqual(Array.from(frame.slice(p, p + 4)), [255, 255, 255, 255], '风格 1 限速牌是白底');
     }
     // 渲染：当前限速 60、电子眼 40、735 米。
@@ -1144,7 +1147,7 @@ async function main() {
             if (differs(off, withDistance, i)) distanceBottom = Math.max(distanceBottom, y);
         }
         assert(badgeRight >= 0 && badgeRight < roadLeft && roadLeft < 800, '风格 ' + style + ' 巡航小牌给路名留足空间');
-        assert(distanceBottom > 0 && distanceBottom < Math.floor((164 - 24 + 36) * 480 / 272), '巡航时距离写在底栏限速牌上方');
+        assert(distanceBottom > 0 && distanceBottom < Math.floor((166 - 22 + 36) * 480 / 272), '巡航时距离写在底栏限速牌上方');
     }
     console.log('通过：巡航提示、原厂路名、导航优先和断流清屏，巡航车道取自车机并画在路名和红绿灯之间，电子眼限速牌闪烁和距离');
 
