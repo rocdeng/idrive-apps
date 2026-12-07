@@ -346,71 +346,78 @@
             (state.trafficLight ? [state.trafficLight] : []);
         var hasSpeed = hasLimitSign(state);
         var colors = {red: [255, 76, 72], green: [64, 240, 152], yellow: [255, 198, 45]};
-        var pillW = lights.length > 1 ? 72 : 78, pillGap = 4;
-        var trafficW = lights.length ? lights.length * pillW + (lights.length - 1) * pillGap : 0;
-        var trafficX = 453 - trafficW - 4;
-        // 453×200 安全区内，巡航三项共用一条水平中线；最高的限速牌底边留出 12 px 底距。
-        var rowMid = 200 - 12 - 24;
+        // 453×200 安全区内，下层主状态行以 y=166 为中线；有巡航车道时独立悬浮在上层居中。
+        var rowMid = 166;
         var thinSign = style === 1;
-        var speedSize = thinSign ? 44 : 48;
+        var speedSize = thinSign ? 44 : 46;
         var camera = state.speedCamera;
         var splitSign = camera && !camera.textOnly && state.speedLimitKmh !== null && state.speedLimitKmh !== camera.limitKmh;
+        var hasCamDist = !!(camera && !camera.textOnly && camera.distanceM !== null && camera.distanceM !== undefined);
         // 留出电子眼小牌及外圈的宽度，两个闪烁相位都用同一布局。
-        var sideGap = splitSign && (state.currentRoad || state.lanes.length) ? speedSize * CAMERA_BADGE_SCALE / 2 + CAMERA_BADGE_HALO : 0;
-        var roadOffset = hasSpeed ? speedSize + sideGap + (state.currentRoad ? 12 : 0) : 0;
-        var left = 4, right = lights.length ? trafficX - 8 : 453 - 4;
-        // 巡航车道：小号，跟在路名后面、红绿灯前面。车道太多时先压缩车道格子，路名最后再截断。
-        var lanes = state.lanes || [];
-        var laneCell = lanes.length ? Math.min(CRUISE_LANE_W, (right - left - roadOffset - 60) / lanes.length) : 0;
-        var lanesW = lanes.length && laneCell >= 9 ? laneCell * lanes.length : 0;
-        var lanesGap = lanesW ? (state.currentRoad || hasSpeed ? 12 : 0) : 0;
-        var roadSize = safeFont(28 * fs);
-        var road = s.fitText(state.currentRoad, roadSize, safeW(Math.max(0, right - left - roadOffset - lanesW - lanesGap)));
-        var roadW = s.measure(road, roadSize) / SAFE_SCALE_X;
-        var groupWidth = roadOffset + roadW + lanesGap + lanesW;
-        // 限速和路名成组居中。长路名可以向左延伸，右侧给倒计时留空。
-        var groupX = Math.max(left, Math.min((453 - groupWidth) / 2, right - groupWidth));
-        if (hasSpeed) {
-            if (thinSign) {
-                // 风格 1 的牌小一号，同样是红圈白底黑字。
-                drawLimitSigns(s, state, groupX + 22, rowMid, 44, whiteSign(s));
-            } else {
-                drawLimitSigns(s, state, groupX + 24, rowMid, 48, whiteSign(s));
+        var sideGap = splitSign && state.currentRoad ? speedSize * CAMERA_BADGE_SCALE / 2 + CAMERA_BADGE_HALO : 0;
+        var roadOffset = hasSpeed ? speedSize + sideGap + (state.currentRoad ? 14 : 0) : 0;
+
+        // 右侧透明无底框红绿灯：彩色圆环+箭头 + 同色加粗倒计时，多灯间用极细竖线分隔。
+        var curRight = 445;
+        for (var li = lights.length - 1; li >= 0; li--) {
+            var light = lights[li];
+            var color = colors[light.color] || colors.yellow;
+            var iconD = lights.length > 2 ? 26 : 30;
+            var lightText = light.seconds !== null ? String(light.seconds) : (light.text || '注意');
+            var lightSize = safeFont(light.seconds !== null ? (lights.length > 2 ? 23 : 26) : (lights.length > 2 ? 15 : 16));
+            var tw = s.measure(lightText, lightSize);
+            var tx = safeX(curRight) - tw;
+            s.text(lightText, tx, centeredTextY(s, lightText, rowMid, lightSize), lightSize, color, 0, light.seconds !== null);
+            drawTrafficIcon(s, tx - safeW(iconD / 2 + 5), safeY(rowMid), iconD, light.direction, color);
+            curRight = (tx - safeX(0)) / SAFE_SCALE_X - (iconD + 5);
+            if (li > 0) {
+                s.rect(safeX(curRight - 7), safeY(rowMid - 11), safeW(1.2), safeH(22), 0, [75, 84, 96], 0.8);
+                curRight -= 15;
             }
         }
-        for (var li = 0; li < lights.length; li++) {
-            var light = lights[li];
-            var px = trafficX + li * (pillW + pillGap);
-            var color = colors[light.color] || colors.yellow;
-            var radius = style === 3 ? 10 : 22;
-            var iconD = lights.length > 1 ? 26 : 28;
-            var iconCx = px + (lights.length > 1 ? 19 : 20);
-            s.rect(safeX(px), safeY(rowMid - 22), safeW(pillW), safeH(44), safeH(radius), [24, 28, 34], 1);
-            drawTrafficIcon(s, safeX(iconCx), safeY(rowMid), iconD, light.direction, color);
-            var lightText = light.seconds !== null ? String(light.seconds) : light.text || '注意';
-            var lightSize = safeFont(light.seconds !== null ? (lights.length > 1 ? 20 : 22) : 13);
-            var textX = px + (lights.length > 1 ? 35 : 38);
-            lightText = s.fitText(lightText, lightSize, safeW(pillW - (textX - px) - 4));
-            s.text(lightText, safeX(textX), centeredTextY(s, lightText, rowMid, lightSize), lightSize, color, 0, light.seconds !== null);
+
+        var left = 12, right = lights.length ? curRight - 14 : 441;
+        var roadSize = safeFont((lights.length ? 26 : 28) * fs);
+        var road = s.fitText(state.currentRoad, roadSize, safeW(Math.max(0, right - left - roadOffset)));
+        var roadW = s.measure(road, roadSize) / SAFE_SCALE_X;
+        var groupWidth = roadOffset + roadW;
+        // 无红绿灯时限速+路名整体居中；有红绿灯时靠左排布，与右侧红绿灯形成左右平衡。
+        var groupX = lights.length ? left : Math.max(left, (453 - groupWidth) / 2);
+        if (hasSpeed) {
+            drawLimitSigns(s, state, groupX + speedSize / 2, rowMid, speedSize, whiteSign(s));
         }
-        if (lanesW) drawCruiseLanes(s, state, groupX + roadOffset + roadW + lanesGap, rowMid, laneCell);
-        if (!road) return;
-        s.text(road, safeX(groupX + roadOffset), centeredTextY(s, road, rowMid, roadSize), roadSize, WHITE);
+        if (road) {
+            s.text(road, safeX(groupX + roadOffset), centeredTextY(s, road, rowMid, roadSize), roadSize, WHITE, 0, true);
+        }
+
+        // 上层独立巡航车道：独立居中、更大更清晰；下方用极细地平线与底栏分隔。
+        var lanes = state.lanes || [];
+        if (lanes.length) {
+            var laneCell = Math.min(CRUISE_LANE_W, 388 / lanes.length);
+            if (laneCell >= 14) {
+                var lanesW = laneCell * lanes.length;
+                drawCruiseLanes(s, state, (453 - lanesW) / 2, 84, laneCell);
+                var lineX0 = hasSpeed && hasCamDist ? Math.max(16, groupX + speedSize + 24) : 16;
+                if (437 > lineX0 + 40) {
+                    s.rect(safeX(lineX0), safeY(118), safeW(437 - lineX0), safeH(1.2), 0, [68, 78, 92], 0.85);
+                }
+            }
+        }
     }
-    var CRUISE_LANE_W = 26, CRUISE_LANE_H = 35;
-    // 巡航时没有路线：车机没推荐的车道是灰色，推荐的用绿色；车道线比导航时细、短。
+    var CRUISE_LANE_W = 44, CRUISE_LANE_H = 44;
+    // 巡航时没有路线：上层独立居中绘制更大更清晰的车道箭头，推荐车道绿色，其余浅灰。
     function drawCruiseLanes(s, state, x0, cy, cell) {
         var top = cy - CRUISE_LANE_H / 2;
         state.lanes.forEach(function(lane, i) {
             var x = x0 + i * cell;
-            if (i && lane.leftBoundary === 'solid') s.rect(safeX(x - 0.5), safeY(top), safeW(1), safeH(CRUISE_LANE_H), 0, [179, 179, 179], 1);
+            if (i && lane.leftBoundary === 'solid') s.rect(safeX(x - 0.8), safeY(top), safeW(1.6), safeH(CRUISE_LANE_H), 0, [170, 178, 188], 1);
             if (i && lane.leftBoundary === 'dashed') {
-                for (var y = top; y < top + CRUISE_LANE_H; y += 5) {
-                    s.rect(safeX(x - 0.5), safeY(y), safeW(1), safeH(Math.min(3, top + CRUISE_LANE_H - y)), 0, [110, 110, 110], 1);
+                for (var y = top; y < top + CRUISE_LANE_H; y += 6.5) {
+                    s.rect(safeX(x - 0.8), safeY(y), safeW(1.6), safeH(Math.min(4, top + CRUISE_LANE_H - y)), 0, [92, 98, 108], 1);
                 }
             }
-            var ah = CRUISE_LANE_H - 4, aw = Math.min(cell - 6, ah * 44 / 62);
-            laneArrows(s, lane, state, x + (cell - aw) / 2, cy - ah / 2, aw, ah, D_GREEN, D_GRAY, [0, 0, 0]);
+            var ah = CRUISE_LANE_H - 6, aw = Math.min(cell - 8, ah * 44 / 62);
+            laneArrows(s, lane, state, x + (cell - aw) / 2, cy - ah / 2, aw, ah, D_GREEN, [182, 190, 202], [0, 0, 0]);
         });
     }
     function renderCruise(s, state, fs, style) {
