@@ -189,7 +189,8 @@ function scanStrip(lumaAt, width, height, rx0, rx1, ry0, ry1) {
         }
     }
     if (inBlob) blobs.push({ x0: bx0, x1: rx1 - 2 - emptyRun });
-    if (blobs.length < 2 || blobs.length > 8) return null;
+    // 单车道也识别：百度在只有一条可走车道时只画一个组合箭头（如左转亮、直行和右转暗）。
+    if (blobs.length < 1 || blobs.length > 8) return null;
 
     // 3. 校验每个块的紧致包围盒高度、对齐与居中分布
     var minH = Math.max(16, Math.floor(height * 0.052));

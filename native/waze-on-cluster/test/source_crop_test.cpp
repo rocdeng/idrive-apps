@@ -157,6 +157,9 @@ int main()
     tracker.observe(true, {164, 84, 1200, 528}, false);
     tracker.observe(true, {164, 84, 1200, 528}, true);
     expect(tracker.non_map(), "non-map: a map probe between two non-map ones keeps the hold");
+    expect(!woc::carlife_map_hold_expired(1000, 1000 + woc::kCarlifeMapHoldMaxMs - 1), "hold: kept just under the limit");
+    expect(woc::carlife_map_hold_expired(1000, 1000 + woc::kCarlifeMapHoldMaxMs), "hold: ends at the limit");
+    expect(woc::kCarlifeMapHoldMaxMs == 15000, "hold: the limit is 15 s");
 
     /* Synthetic 320x120 Y plane: right-split (wallpaper=120, dark cards=30). */
     std::vector<uint8_t> img(320 * 120, 120);
@@ -256,6 +259,16 @@ int main()
         expect(woc::detect_largest_card_crop(y.data(), sw, sw, sh, 1920, 720, 1088, 480, &dr, &kind, &nm, uv.data()) &&
                !nm && std::string(kind) == "full-screen",
                "NV12 full-screen map with red overspeed dial accepted");
+
+        /* 全屏导航时测速环可能更靠上（实车 073659：cy = 72），不能误判成非地图页。 */
+        for (uint32_t py = 0; py < sh; ++py)
+            for (uint32_t px = 0; px < sw; ++px)
+                y[py * sw + px] = (uint8_t)((px * 13 + py * 7) % 120);
+        std::fill(uv.begin(), uv.end(), (uint8_t)128);
+        draw_dial(702.0f, 72.0f, 52.0f, 12, 185, 110);
+        expect(woc::detect_largest_card_crop(y.data(), sw, sw, sh, 1920, 720, 1088, 480, &dr, &kind, &nm, uv.data()) &&
+               !nm && std::string(kind) == "full-screen",
+               "NV12 full-screen map with the speed dial higher up (cy 72) accepted");
     }
 
     if (failures)

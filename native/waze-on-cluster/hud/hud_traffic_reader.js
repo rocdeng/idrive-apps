@@ -100,7 +100,9 @@ class HudTrafficReader {
             await readFully(fd, this.header);
             if (generation !== this.generation) return null;
             const magic = this.header.toString('ascii', 0, 4);
-            if (magic !== (headerOnly ? 'WOC0' : 'WOC1')) throw Error('frame header');
+            // WOC1：CarPlay 等的画面；WOCL：CarLife 的画面（后端按 1920x720 流判断），车道识别只用它。
+            if (headerOnly ? magic !== 'WOC0' : magic !== 'WOC1' && magic !== 'WOCL') throw Error('frame header');
+            const carlife = magic === 'WOCL';
             const stamp = this.header.readUInt32LE(4) + this.header.readUInt32LE(8) * 0x100000000;
             if (!stamp || stamp > this.clock()) throw Error('frame age');
             if (headerOnly) {
@@ -131,7 +133,7 @@ class HudTrafficReader {
             const limit = signs.signKmh !== null ? signs.signKmh : recognizeBaiduSpeedLimit(bytes, WIDTH, HEIGHT, 0);
             const camera = signs.cameraKmh !== null ? signs.cameraKmh :
                 limit === null && recognizeBaiduCameraText(bytes, WIDTH, HEIGHT, 0) ? 'text' : null;
-            const lanes = recognizeBaiduLanes(bytes, WIDTH, HEIGHT, 0);
+            const lanes = carlife ? recognizeBaiduLanes(bytes, WIDTH, HEIGHT, 0) : [];
             const lanesKey = lanes.length ? JSON.stringify(lanes) : '';
             const prevList = this.pendingLights || [];
             // 过期或有歧义即留白，不从旧值自行递减；无倒计时“注意”需连续两帧确认。

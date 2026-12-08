@@ -102,6 +102,16 @@ inline bool detect_floating_nav_banner_grid(AtFn at, uint32_t dw, uint32_t dh)
  * the cluster (seen on the car). */
 static constexpr unsigned kCarlifeFullScreenPct = 80;
 
+/* CarLife 非地图页时仪表保留最后一帧地图画面的最长时间。超过后改显示原车
+ * 地图：误判成非地图页时，不会长时间停在过期的地图画面上。 */
+static constexpr int64_t kCarlifeMapHoldMaxMs = 15000;
+
+/* 从 since 开始保留的画面到 now 是否已到上限。 */
+inline bool carlife_map_hold_expired(int64_t since, int64_t now)
+{
+    return now - since >= kCarlifeMapHoldMaxMs;
+}
+
 /* Full-screen map: not the whole screen, which would shrink the map to about
  * two thirds on the cluster and bring the phone's own turn card, speed dial,
  * buttons and overview map with it, but an out_w:out_h window out_w * 100 /

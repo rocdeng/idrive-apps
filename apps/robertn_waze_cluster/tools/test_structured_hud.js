@@ -326,6 +326,62 @@ function testTrafficLightCards() {
     return Object.assign(fixtures, { cards, compose, atlas });
 }
 
+// CarLife 百度车道：只识别 CarLife 的画面（WOCL），连续两帧相同才显示；单车道也识别。
+async function testCarlifeLanes() {
+    const os = require('os');
+    const { recognizeBaiduLanes } = require('../../../native/waze-on-cluster/hud/hud_baidu_lanes.js');
+    const { HudTrafficReader } = require('../../../native/waze-on-cluster/hud/hud_traffic_reader.js');
+    const W = 1088, H = 480;
+    // 深色导航卡片上竖排的直行箭头，亮度 230 为推荐车道，120 为非推荐。
+    const laneFrame = (levels) => {
+        const f = new Uint8Array(W * H * 1.5);
+        f.fill(20, 0, W * H);
+        f.fill(128, W * H);
+        for (let y = Math.floor(H * 0.244) - 2; y <= Math.ceil(H * 0.325) + 2; y++) f.fill(60, y * W + 90, y * W + 400);
+        const top = 124, gap = 36, x0 = Math.round(242 - (levels.length - 1) * gap / 2);
+        levels.forEach((v, i) => {
+            const sx = x0 + i * gap;
+            for (let y = top; y < top + 30; y++) {
+                const d = y - top, half = d < 9 ? Math.min(4, (d + 1) >> 1) : 1;
+                for (let x = sx - half; x <= sx + half; x++) f[y * W + x] = v;
+            }
+        });
+        return f;
+    };
+    const two = laneFrame([230, 120]), one = laneFrame([230]);
+    assert.deepStrictEqual(recognizeBaiduLanes(two, W, H, 0).map((l) => [l.directions, l.recommended]),
+        [[['straight'], true], [['straight'], false]], '两条车道：亮的是推荐车道');
+    assert.deepStrictEqual(recognizeBaiduLanes(one, W, H, 0).map((l) => l.directions), [['straight']], '单车道的箭头也识别');
+    const blank = new Uint8Array(W * H * 1.5);
+    blank.fill(128, W * H);
+    assert.deepStrictEqual(recognizeBaiduLanes(blank, W, H, 0), [], '没有车道卡片时为空');
+
+    const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'woc-lanes-'));
+    const file = path.join(dir, 'hud-frame.yuv');
+    let now = 10000;
+    const reader = new HudTrafficReader(file, () => now, { info() {}, warn() {} });
+    const step = async (magic, frame) => {
+        now += 1100;
+        const header = Buffer.alloc(12);
+        header.write(magic, 0, 'ascii');
+        header.writeUInt32LE(now - 50, 4);
+        fs.writeFileSync(file, Buffer.concat([header, Buffer.from(frame)]));
+        return reader.read();
+    };
+    try {
+        assert.strictEqual((await step('WOCL', two)).lanes, undefined, 'CarLife 第一帧看到车道先不显示');
+        assert.strictEqual((await step('WOCL', two)).lanes.length, 2, 'CarLife 连续两帧确认后显示车道');
+        assert.strictEqual((await step('WOCL', one)).lanes, undefined, '车道变化后重新确认');
+        assert.strictEqual((await step('WOCL', one)).lanes.length, 1, '单车道连续两帧确认后显示');
+        assert.strictEqual((await step('WOCL', blank)).lanes, undefined, '车道卡片消失后立即清掉');
+        assert.strictEqual((await step('WOC1', two)).lanes, undefined, 'CarPlay 等其他画面不识别车道');
+        assert.strictEqual((await step('WOC1', two)).lanes, undefined, 'CarPlay 等其他画面连续两帧也不识别车道');
+    } finally {
+        fs.rmSync(dir, { recursive: true, force: true });
+    }
+    console.log('通过：CarLife 百度车道只识别 CarLife 画面、两帧确认、单车道识别');
+}
+
 // 帧读取：电子眼和限速一样，要连续两帧读到同一个值才显示，卡片消失后立即清掉。
 async function testSpeedCameraReader(fixtures) {
     const os = require('os');
@@ -426,6 +482,7 @@ async function main() {
     assert.deepStrictEqual(backendNav.snapshot(cameraText).speedCamera, { textOnly: true });
     testCongestedSpeedLimit();
     await testSpeedCameraReader(testTrafficLightCards());
+    await testCarlifeLanes();
     const laneFont = new Font(require('../../../native/waze-on-cluster/hud/hud_font_data.js'));
     const lanes = [{ directions: ['left'], recommended: true },
         { directions: ['left'], recommended: true, leftBoundary: 'dashed' },

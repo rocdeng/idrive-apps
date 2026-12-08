@@ -37,6 +37,7 @@
 
 #include "alt_screen.h"
 #include "card_choice.h"
+#include "auto_crop.h"
 #include "config.h"
 #include "control.h"
 #include "opt_in.h"
@@ -74,7 +75,8 @@ namespace {
 const char kUnreadLocalConf[] = "/var/opt/waze-on-cluster/waze-on-cluster.local.conf";
 
 // 默认 systemd RuntimeDirectory，与 OAP 取帧协议固定配对。
-bool save_hud_sample(const std::vector<uint8_t> &frame, gid_t group, uint64_t sampled_ms)
+// carlife：画面来自 CarLife（WOCL），HUD 只对它做百度车道识别；其他为 WOC1。
+bool save_hud_sample(const std::vector<uint8_t> &frame, gid_t group, uint64_t sampled_ms, bool carlife = false)
 {
     const char tmp[] = "/run/waze-on-cluster/hud-frame.tmp";
     const char dst[] = "/run/waze-on-cluster/hud-frame.yuv";
@@ -85,7 +87,7 @@ bool save_hud_sample(const std::vector<uint8_t> &frame, gid_t group, uint64_t sa
         return false;
     }
     // WOC0 是车机确认 CarPlay 第二屏断开的空采样，和普通帧一样原子发布。
-    uint8_t header[12] = {'W', 'O', 'C', uint8_t(frame.empty() ? '0' : '1')};
+    uint8_t header[12] = {'W', 'O', 'C', uint8_t(frame.empty() ? '0' : carlife ? 'L' : '1')};
     for (unsigned i = 0; i < 8; ++i)
         header[4 + i] = uint8_t(sampled_ms >> (8 * i));
     auto write_all = [fd](const uint8_t *data, size_t size) {
@@ -439,10 +441,11 @@ int serve(Config cfg)
     bool map_aa = false;   /* the map is Android Auto's, as far as can be told */
     bool sample_hud = false, hud_selected = false, was_hud_stream_active = false;
     /* CarLife on a non-map screen (auto-crop): the map holds a copy of the
-     * last picture made right after a probe saw a map screen; without one
-     * the stock map shows. */
+     * last picture made right after a probe saw a map screen, for at most
+     * kCarlifeMapHoldMaxMs; without one, or after that, the stock map shows. */
     std::vector<uint8_t> map_hold, map_hold_send;
     uint64_t map_hold_probes = 0, map_hold_id = 0;
+    int64_t map_hold_since = 0;
     bool holding = false;
     bool hud_disconnect_published = false;
     int hud_sample_log = 0;   /* 0: none yet, 1: ok, -1: failed */
@@ -501,7 +504,9 @@ int serve(Config cfg)
             // 只取新收到的完整 CarPlay 帧。同画面的重发也可确认巡航提示仍然有效。
             if (hud_sample_due(sample_hud, picture_fps, now, next_hud_sample_ms) &&
                 clean && !part.set() && frame.size() == 1088 * atlas_height(480)) {
-                const bool wrote = save_hud_sample(frame, oap_gid, (uint64_t)now);
+                uint32_t seq_w = 0, seq_h = 0;
+                const bool carlife = producer.sequence(&seq_w, &seq_h) && seq_w == 1920 && seq_h == 720;
+                const bool wrote = save_hud_sample(frame, oap_gid, (uint64_t)now, carlife);
                 if (wrote && hud_sample_log != 1) {
                     log_info("hud sample: publishing %zu-byte frames", frame.size());
                     hud_sample_log = 1;
@@ -525,6 +530,7 @@ int serve(Config cfg)
                 if (!holding) {
                     log_info("render: CarLife shows no map: the map holds its last map picture");
                     holding = true;
+                    map_hold_since = now;
                     map_hold_id = id;
                     map_hold_send = map_hold;   /* offer takes the buffer */
                     feed.offer(&map_hold_send, map_hold_id, now);
@@ -590,6 +596,15 @@ int serve(Config cfg)
         const VideoProducer::StreamState st = producer.update_live(live, now);
         if (!live && !map_hold.empty()) {
             /* The stream ended: its map picture is not held into the next one. */
+            map_hold.clear();
+            map_hold.shrink_to_fit();
+            holding = false;
+        }
+        if (holding && carlife_map_hold_expired(map_hold_since, now)) {
+            /* 非地图页超过上限（或被误判）：不再保留旧画面，改显示原车地图，
+             * 直到地图画面回来、下一次探测重新存下一帧。 */
+            log_info("render: CarLife shows no map for %lld s: the stock map instead of the held picture",
+                     (long long)(kCarlifeMapHoldMaxMs / 1000));
             map_hold.clear();
             map_hold.shrink_to_fit();
             holding = false;
