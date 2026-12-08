@@ -4,6 +4,7 @@ const fs = require('fs');
 const { promisify } = require('util');
 const { recognizeBaiduTrafficLights } = require('./hud_baidu_traffic_light.js');
 const { recognizeBaiduSpeedLimit, recognizeBaiduWhiteSigns, recognizeBaiduCameraText } = require('./hud_baidu_speed_limit.js');
+const { recognizeBaiduLanes } = require('./hud_baidu_lanes.js');
 
 const open = promisify(fs.open), fstat = promisify(fs.fstat);
 const read = promisify(fs.read), close = promisify(fs.close);
@@ -58,6 +59,7 @@ class HudTrafficReader {
         this.pendingLights = [];
         this.pendingLimit = null;
         this.pendingCamera = null;
+        this.pendingLanesKey = '';
         this.shown = null;
         this.generation = (this.generation || 0) + 1;
         this.lastDiagnostic = '';
@@ -74,6 +76,7 @@ class HudTrafficReader {
     stale(stamp) {
         this.pendingLight = this.pendingLimit = this.pendingCamera = this.shown = null;
         this.pendingLights = [];
+        this.pendingLanesKey = '';
         if (!this.staleLogged) {
             this.staleLogged = true;
             this.log.warn('traffic frame: frame age ' + (this.clock() - stamp) + ' ms, no newer frame since stamp ' + stamp);
@@ -83,7 +86,7 @@ class HudTrafficReader {
 
     async read() {
         const now = this.clock();
-        if (now - this.stamp >= FRESH) { this.pendingLight = this.pendingLimit = this.pendingCamera = this.shown = null; this.pendingLights = []; }
+        if (now - this.stamp >= FRESH) { this.pendingLight = this.pendingLimit = this.pendingCamera = this.shown = null; this.pendingLights = []; this.pendingLanesKey = ''; }
         if (now < this.nextPoll || now < this.nextParse || this.reading) return this.result(now);
         this.nextPoll = now + POLL;
         const generation = this.generation;
@@ -128,6 +131,8 @@ class HudTrafficReader {
             const limit = signs.signKmh !== null ? signs.signKmh : recognizeBaiduSpeedLimit(bytes, WIDTH, HEIGHT, 0);
             const camera = signs.cameraKmh !== null ? signs.cameraKmh :
                 limit === null && recognizeBaiduCameraText(bytes, WIDTH, HEIGHT, 0) ? 'text' : null;
+            const lanes = recognizeBaiduLanes(bytes, WIDTH, HEIGHT, 0);
+            const lanesKey = lanes.length ? JSON.stringify(lanes) : '';
             const prevList = this.pendingLights || [];
             // 过期或有歧义即留白，不从旧值自行递减；无倒计时“注意”需连续两帧确认。
             // 多灯场景逐盏按方向（或同长度同槽位）配对确认，单灯变色不连坐清空其他方向灯。
@@ -157,6 +162,7 @@ class HudTrafficReader {
                     (camera === 'text' ? { textOnly: true } : { limitKmh: camera, distanceM: signs.cameraDistanceM }) : null
             };
             if (confirmed.length > 1) shown.trafficLights = confirmed;
+            if (freshPair && lanesKey && lanesKey === this.pendingLanesKey) shown.lanes = lanes;
             this.shown = shown;
             if (camera !== this.pendingCamera) {
                 const label = camera === 'text' ? 'text only' : camera + ' km/h';
@@ -166,6 +172,7 @@ class HudTrafficReader {
             this.pendingLights = observedList;
             this.pendingLimit = limit;
             this.pendingCamera = camera;
+            this.pendingLanesKey = lanesKey;
             this.stamp = stamp;
             return this.shown;
         } catch (err) {
@@ -174,6 +181,7 @@ class HudTrafficReader {
                 this.staleLogged = false;
                 this.pendingLight = this.pendingLimit = this.pendingCamera = this.shown = null;
                 this.pendingLights = [];
+                this.pendingLanesKey = '';
                 this.diagnostic('warn', err && err.message ? err.message : String(err));
             }
             return null;

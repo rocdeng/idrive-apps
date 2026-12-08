@@ -566,6 +566,9 @@ HudEngine.prototype.readTraffic = function(state) {
                 state.trafficLights = alerts.trafficLights;
             }
             if (state.speedLimitKmh == null) state.speedLimitKmh = alerts.speedLimitKmh;
+            if ((!state.lanes || !state.lanes.length) && Array.isArray(alerts.lanes) && alerts.lanes.length) {
+                state.lanes = alerts.lanes;
+            }
             // 有路段限速时，纯文字抓拍不占用限速牌。带数字的电子眼按原规则绘制。
             if (alerts.speedCamera && (!alerts.speedCamera.textOnly || state.speedLimitKmh == null)) {
                 state.speedCamera = alerts.speedCamera;

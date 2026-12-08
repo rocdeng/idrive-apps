@@ -274,6 +274,11 @@
       "mode": "0644"
     },
     {
+      "path": "hud_baidu_lanes.js",
+      "from": "hud/hud_baidu_lanes.js",
+      "mode": "0644"
+    },
+    {
       "path": "hud_traffic_reader.js",
       "from": "hud/hud_traffic_reader.js",
       "mode": "0644"
