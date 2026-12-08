@@ -362,7 +362,7 @@
         }
 
         var left = 12, right = lights.length ? curRight - 14 : 441;
-        var roadSize = safeFont((lights.length ? 26 : 28) * fs);
+        var roadSize = safeFont((lights.length ? 22 : 24) * fs);
         var road = s.fitText(state.currentRoad, roadSize, safeW(Math.max(0, right - left - roadOffset)));
         var roadW = s.measure(road, roadSize) / SAFE_SCALE_X;
         var groupWidth = roadOffset + roadW;
@@ -372,7 +372,7 @@
             drawLimitSigns(s, state, groupX + speedSize / 2, rowMid, speedSize, whiteSign(s));
         }
         if (road) {
-            s.text(road, safeX(groupX + roadOffset), centeredTextY(s, road, rowMid, roadSize), roadSize, WHITE, 0, true);
+            s.text(road, safeX(groupX + roadOffset), centeredTextY(s, road, rowMid, roadSize), roadSize, WHITE);
         }
 
         // 上层独立巡航车道：独立居中、更大更清晰；下方用极细地平线与底栏分隔。
@@ -466,12 +466,12 @@
             var ew = s.measure(et, esz) / SAFE_SCALE_X;
             var bw = ew + 18, bh = 26;
             rect(safeX(226.5 - bw / 2), safeY(74 - bh / 2), safeW(bw), safeH(bh), safeH(6), TRACK);
-            text(et, safeX(226.5 - ew / 2), centeredTextY(s, et, 74, esz), esz, WHITE, 0, true);
+            text(et, safeX(226.5 - ew / 2), centeredTextY(s, et, 74, esz), esz, WHITE);
         } else if (road) {
             var rsz = safeFont(24 * fs);
             var rt = s.fitText(road, rsz, safeW(maxRoadW));
             var rw = s.measure(rt, rsz) / SAFE_SCALE_X;
-            text(rt, safeX(226.5 - rw / 2), centeredTextY(s, rt, 74, rsz), rsz, WHITE, 0, true);
+            text(rt, safeX(226.5 - rw / 2), centeredTextY(s, rt, 74, rsz), rsz, WHITE);
         }
 
         // 4. 全宽独立车道区（44px 高度，与巡航车道同一视觉尺度）
@@ -896,7 +896,7 @@
             var textRight = hasSpeed ? 377 : 440;
             var tx = safeX(textRight) - s.measure(lt, lsz);
             drawTrafficIcon(s, tx - safeW(20), safeY(34), 28, light.direction, lc);
-            text(lt, tx, centeredTextY(s, lt, 34, lsz), lsz, lc, 0, true);
+            text(lt, tx, centeredTextY(s, lt, 34, lsz), lsz, lc, 0, light.seconds !== null);
             titleRight = Math.min(titleRight, (tx - safeX(0)) / SAFE_SCALE_X - 42);
         }
         if (hasSpeed) drawLimitSigns(s, state, 418, 34, 44, function(cx, cy, d, text) { drawSpeedSignD(s, cx, cy, d, text); });
@@ -910,7 +910,7 @@
         var roadSize = safeFont(29 * fs);
         if (road) {
             road = s.fitText(road, roadSize, safeW(titleRight - contentX));
-            text(road, safeX(contentX), centeredTextY(s, road, 52, roadSize), roadSize, WHITE, 0, true);
+            text(road, safeX(contentX), centeredTextY(s, road, 52, roadSize), roadSize, WHITE);
         }
 
         // 3. 车道行：透明底，箭头 24×34，车道之间画虚实线，推荐车道下方画绿线
@@ -944,7 +944,7 @@
         if (state.currentRoad) {
             var crSize = safeFont(19 * fs);
             var cr = s.fitText(state.currentRoad, crSize, safeW(439 - 14 - etaW - 16));
-            text(cr, safeX(14), centeredTextY(s, cr, 178, crSize), crSize, WHITE, 0, true);
+            text(cr, safeX(14), centeredTextY(s, cr, 178, crSize), crSize, WHITE);
         }
         return s.pixels;
     }
@@ -977,10 +977,10 @@
             var sub = state.nextRoad || state.instruction;
             var titleSize = safeFont(28 * fs);
             if (sub) {
-                s.text('已到达目的地', safeX(132), safeY(62), titleSize, WHITE, safeW(308), true);
+                s.text('已到达目的地', safeX(132), safeY(62), titleSize, WHITE, safeW(308));
                 s.text(sub, safeX(132), safeY(108), safeFont(18 * fs), [170, 178, 188], safeW(308));
             } else {
-                s.text('已到达目的地', safeX(132), centeredTextY(s, '已到达目的地', 98, titleSize), titleSize, WHITE, safeW(308), true);
+                s.text('已到达目的地', safeX(132), centeredTextY(s, '已到达目的地', 98, titleSize), titleSize, WHITE, safeW(308));
             }
             return s.pixels;
         }
