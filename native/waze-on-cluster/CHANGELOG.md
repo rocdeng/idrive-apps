@@ -2,6 +2,8 @@
 
 ## Unreleased
 
+## 0.15.5
+
 简洁 HUD 的字体换成思源黑体 SC Medium（原来是 PingFang SC Medium），汉字和数字的字形不同，显示效果需在车上确认。
 
 ## 0.15.4
