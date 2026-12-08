@@ -104,16 +104,40 @@ async function main() {
         validation.startValidation(parkedOwner, true);
         await until(() => validation.state === 'showing' && sessions[sessions.length - 1].frames.length > 0);
         const session = sessions[sessions.length - 1];
+        const fb = Buffer.alloc(800 * 480 * 4);
+        let partialCount = 0;
+        const applyFrame = (body) => {
+            const rectCount = body.readUInt16LE(12);
+            const head = 14 + rectCount * 8;
+            if (rectCount === 0) {
+                body.copy(fb, 0, head, head + fb.length);
+            } else {
+                partialCount++;
+                let off = head;
+                for (let r = 0; r < rectCount; r++) {
+                    const rx = body.readUInt16LE(14 + r * 8);
+                    const ry = body.readUInt16LE(16 + r * 8);
+                    const rw = body.readUInt16LE(18 + r * 8);
+                    const rh = body.readUInt16LE(20 + r * 8);
+                    for (let y = 0; y < rh; y++) {
+                        body.copy(fb, ((ry + y) * 800 + rx) * 4, off, off + rw * 4);
+                        off += rw * 4;
+                    }
+                }
+            }
+        };
         for (let i = 0; i < scenarios.length; i++) {
             assert.strictEqual(validation.validation.index, i);
             if (scenarios[i].input.state !== 'inactive') {
                 await until(() => session.frames.length === i + 1 && validation.state === 'showing');
-                assert(session.frames[i].slice(-800 * 480 * 4).equals(validation.frame), scenarios[i].id + ' 的完整像素通过正式二进制协议传输');
+                applyFrame(session.frames[i]);
+                assert(fb.equals(validation.frame), scenarios[i].id + ' 的像素（含局部脏矩形更新）还原与绘制一致');
             } else await until(() => session.commands.some(c => c.op === 'set' && c.visible === 0));
             validation.validation.since = Date.now() - 5001;
             validation.updateParking(parkedOwner, true);
             validation.tick();
         }
+        assert(partialCount > 0, '相邻场景局部变化时应走脏矩形增量传输');
         assert.strictEqual(validation.validation, null);
         assert.strictEqual(validation.output, null);
         console.log(`通过：全部 ${scenarios.length} 个场景经正式解析、绘制、输出客户端和 Unix socket 传输，最后清屏并释放连接`);

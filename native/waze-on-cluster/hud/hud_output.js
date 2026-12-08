@@ -1,6 +1,43 @@
 'use strict';
 var ClusterRender = require('./hud_cluster_render_client.js').ClusterRender;
 
+var HUD_W = 800, HUD_H = 480;
+
+// 比较两帧 800x480 RGBA，返回最小脏矩形打包像素；变化面 >= 75% 时回退整帧。
+function diffDirtyRect(prev, next) {
+    var total = HUD_W * HUD_H;
+    if (!prev || !next || prev.length !== total * 4 || next.length !== total * 4) return { whole: true };
+    var a = new Uint32Array(prev.buffer, prev.byteOffset, total);
+    var b = new Uint32Array(next.buffer, next.byteOffset, total);
+    var minX = HUD_W, minY = HUD_H, maxX = -1, maxY = -1;
+    for (var y = 0; y < HUD_H; y++) {
+        var row = y * HUD_W;
+        var rowMin = -1, rowMax = -1;
+        for (var x = 0; x < HUD_W; x++) {
+            if (a[row + x] !== b[row + x]) {
+                if (rowMin < 0) rowMin = x;
+                rowMax = x;
+            }
+        }
+        if (rowMin >= 0) {
+            if (y < minY) minY = y;
+            maxY = y;
+            if (rowMin < minX) minX = rowMin;
+            if (rowMax > maxX) maxX = rowMax;
+        }
+    }
+    if (maxX < 0) return null;
+    var dw = maxX - minX + 1, dh = maxY - minY + 1;
+    if (dw * dh * 4 >= total * 3) return { whole: true };
+    var out = Buffer.allocUnsafe(dw * dh * 4);
+    var rowBytes = dw * 4;
+    for (var dy = 0; dy < dh; dy++) {
+        var srcOff = ((minY + dy) * HUD_W + minX) * 4;
+        next.copy(out, dy * rowBytes, srcOff, srcOff + rowBytes);
+    }
+    return { x: minX, y: minY, w: dw, h: dh, pixels: out };
+}
+
 function computeLayout(layout) {
     var l = layout || {};
     var pct = typeof l.widthPct === 'number' && l.widthPct >= 20 && l.widthPct <= 100 ? l.widthPct : 0;
@@ -21,7 +58,7 @@ function computeLayout(layout) {
 // 沿用 Waze on Cluster 的 HUD target，身份、场景与弹窗让位由现有 renderer 管理。
 function HudOutput(socket, keepShown, onState, log, layout) {
     this.client = new ClusterRender('robertn_waze_cluster_simple', socket);
-    this.layer = null; this.frame = null; this.visible = false;
+    this.layer = null; this.frame = null; this.sentFrame = null; this.visible = false;
     this.keepShown = keepShown === true;
     this.layout = computeLayout(layout);
     this.onState = onState || function() {};
@@ -45,6 +82,7 @@ function HudOutput(socket, keepShown, onState, log, layout) {
     });
     this.client.on('ready', function() {
         self.layerState = null;
+        self.sentFrame = null;
         self.lastSocketErr = null;
         self.lastReason = 'waiting for hud layer';
         self.log.info('cluster-render ready: backend=' + self.client.backend + ' targets=' + self.client.targets);
@@ -73,6 +111,7 @@ function HudOutput(socket, keepShown, onState, log, layout) {
     });
     this.client.on('disconnected', function() {
         self.layerState = null;
+        self.sentFrame = null;
         self.lastReason = 'cluster-render disconnected';
         self.log.warn('cluster-render disconnected');
         self.report();
@@ -91,6 +130,7 @@ HudOutput.prototype.update = function(pixels, visible, immutable) {
         if (!this.visible) return;
         this.visible = false;
         this.frame = null;
+        this.sentFrame = null;
         this.layerState = null;
         // set() 缓存可见性，断连期间隐藏也能在重连时生效。
         if (this.layer) this.client.set(this.layer, { visible: false });
@@ -121,13 +161,26 @@ HudOutput.prototype.setLayout = function(layout) {
 };
 HudOutput.prototype.flush = function() {
     if (!this.layer || !this.client.ready) return;
-    if (this.frame && this.visible) this.client.pixels(this.layer, null, this.frame);
+    if (this.frame && this.visible) {
+        if (!this.sentFrame) {
+            this.client.pixels(this.layer, null, this.frame);
+        } else if (this.sentFrame !== this.frame) {
+            var diff = diffDirtyRect(this.sentFrame, this.frame);
+            if (diff) {
+                if (diff.whole) this.client.pixels(this.layer, null, this.frame);
+                else this.client.pixels(this.layer, [{ x: diff.x, y: diff.y, w: diff.w, h: diff.h }], diff.pixels);
+            }
+        }
+        this.sentFrame = this.frame;
+    }
     this.client.set(this.layer, { visible: this.visible });
 };
 HudOutput.prototype.close = function() {
     this.visible = false;
+    this.sentFrame = null;
     this.client.close();
     this.report();
 };
 HudOutput.computeLayout = computeLayout;
+HudOutput.diffDirtyRect = diffDirtyRect;
 module.exports = HudOutput;

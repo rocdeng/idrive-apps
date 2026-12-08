@@ -505,7 +505,8 @@ int serve(Config cfg)
             if (hud_sample_due(sample_hud, picture_fps, now, next_hud_sample_ms) &&
                 clean && !part.set() && frame.size() == 1088 * atlas_height(480)) {
                 uint32_t seq_w = 0, seq_h = 0;
-                const bool carlife = producer.sequence(&seq_w, &seq_h) && seq_w == 1920 && seq_h == 720;
+                const bool carlife = alt_state != AltScreen::Connected &&
+                                     producer.sequence(&seq_w, &seq_h) && seq_w == 1920 && seq_h == 720;
                 const bool wrote = save_hud_sample(frame, oap_gid, (uint64_t)now, carlife);
                 if (wrote && hud_sample_log != 1) {
                     log_info("hud sample: publishing %zu-byte frames", frame.size());
