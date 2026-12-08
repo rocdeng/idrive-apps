@@ -182,6 +182,8 @@ public:
     bool cluster_suppressed() const { return cluster_suppressed_.load(); }
     /* Auto-crop probes that saw a map screen (Decoder::map_probes). */
     uint64_t map_probes() const { return map_probes_.load(); }
+    /* Latest uncropped CarLife lane-strip luma band (1088x44); false if none new. */
+    bool take_lane_strip(std::vector<uint8_t> *out);
     /* When the last frame of the decode size was decoded; -1 for none. */
     int64_t last_frame_ms() const { return last_frame_ms_.load(); }
     /* The picture size of the last sequence's SPS; false before the first. */
@@ -328,6 +330,8 @@ private:
      * main thread (frame_mutex_). */
     mutable std::mutex frame_mutex_;
     std::vector<uint8_t> back_;
+    std::vector<uint8_t> lane_strip_;
+    bool lane_strip_dirty_ = false;
     bool back_dirty_ = false;
     bool back_clean_ = false;
     bool back_same_ = false;

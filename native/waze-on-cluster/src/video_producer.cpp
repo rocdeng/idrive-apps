@@ -536,6 +536,12 @@ void VideoProducer::decode(const uint8_t *data, size_t len, bool end_of_au, bool
                             : decoder_.feed(data, len, sink, &derr, end_of_au, picture);
     cluster_suppressed_.store(decoder_.cluster_suppressed());
     map_probes_.store(decoder_.map_probes());
+    std::vector<uint8_t> strip;
+    if (decoder_.take_lane_strip(&strip)) {
+        std::lock_guard<std::mutex> flock(frame_mutex_);
+        lane_strip_.swap(strip);
+        lane_strip_dirty_ = true;
+    }
     const bool decoding = decoder_.decoding();
     if (ok && decoding == decoding_)
         return;
@@ -701,6 +707,18 @@ bool VideoProducer::take(std::vector<uint8_t> *frame, uint64_t *id, bool *same, 
     *id = back_id_;
     back_dirty_ = repeat_ = false;
     return true;
+}
+
+bool VideoProducer::take_lane_strip(std::vector<uint8_t> *out)
+{
+    if (!out)
+        return false;
+    std::lock_guard<std::mutex> lock(frame_mutex_);
+    if (!lane_strip_dirty_)
+        return false;
+    out->swap(lane_strip_);
+    lane_strip_dirty_ = false;
+    return !out->empty();
 }
 
 void VideoProducer::set_picture_fps(unsigned fps)

@@ -223,6 +223,9 @@ public:
     /* Auto-crop probes that saw a map screen so far: a picture made right
      * after it went up is a map picture to hold. */
     uint64_t map_probes() const;
+    /* Moves out the latest uncropped CarLife lane-strip luma band (1088x44)
+     * captured during auto-crop probe; returns false if none new. */
+    bool take_lane_strip(std::vector<uint8_t> *out);
 
     /* Called with each SPS of an access unit the decoder takes, from
      * feed() and flush(). */

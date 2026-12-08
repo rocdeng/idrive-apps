@@ -244,6 +244,8 @@ struct Decoder::State {
     bool auto_crop_active = false;
     bool auto_crop_failed = false;
     uint64_t map_probes = 0;     /* auto-crop probes that saw a map screen */
+    std::vector<uint8_t> lane_strip;
+    bool lane_strip_dirty = false;
     uint16_t seen_w = 0, seen_h = 0; /* the picture size last logged */
     /* The size of the sequence the last SPS started, as DecodeHeader reads
      * it; 0 x 0 when it could not. */
@@ -791,7 +793,7 @@ bool Decoder::State::convert(mfxFrameSurface1 *in, mfxSyncPoint decoded, const F
     const mfxFrameInfo &own = restore.own;
     const SourceCrop::Rule *rule = crop.find(own.CropW, own.CropH);
     const bool use_auto = auto_crop_active && !auto_crop_failed && rule && rule->auto_crop;
-    if (use_auto && !part.set() && auto_crop.should_probe())
+    if (use_auto && !part.set() && auto_crop.should_probe(now_us() / 1000))
         probe_auto_crop(in, own);
     bool cropped = false;
     if (use_auto) {
@@ -1015,12 +1017,19 @@ void Decoder::State::probe_auto_crop(mfxFrameSurface1 *in, const mfxFrameInfo &o
     CropRect rect;
     const char *kind = nullptr;
     if (sts >= MFX_ERR_NONE && sync && MFXVideoCORE_SyncOperation(session, sync, kSyncTimeoutMs) == MFX_ERR_NONE) {
+        if (w == kCarlifeLaneStripW && h >= kCarlifeLaneStripY0 + kCarlifeLaneStripH && out.Data.Y) {
+            lane_strip.resize((size_t)kCarlifeLaneStripW * kCarlifeLaneStripH);
+            for (uint32_t r = 0; r < kCarlifeLaneStripH; ++r)
+                memcpy(lane_strip.data() + (size_t)r * kCarlifeLaneStripW,
+                       out.Data.Y + (size_t)(kCarlifeLaneStripY0 + r) * out.Data.Pitch, kCarlifeLaneStripW);
+            lane_strip_dirty = true;
+        }
         detected = detect_largest_card_crop(out.Data.Y, out.Data.Pitch, w, h,
                                             own.CropW, own.CropH, full_w, full_h, &rect, &kind, &non_map,
                                             out.Data.UV);
     }
     const bool was_non_map = auto_crop.non_map();
-    if (auto_crop.observe(detected, rect, non_map)) {
+    if (auto_crop.observe(detected, rect, non_map, now_us() / 1000)) {
         const CropRect &ar = auto_crop.active();
         log_info("decoder: auto-crop %ux%u -> %u,%u,%u,%u (%s)",
                  own.CropW, own.CropH, ar.x, ar.y, ar.w, ar.h, kind ? kind : "card");
@@ -1233,5 +1242,14 @@ bool Decoder::cluster_suppressed() const
 }
 
 uint64_t Decoder::map_probes() const { return s_ ? s_->map_probes : 0; }
+
+bool Decoder::take_lane_strip(std::vector<uint8_t> *out)
+{
+    if (!s_ || !s_->lane_strip_dirty || !out)
+        return false;
+    out->swap(s_->lane_strip);
+    s_->lane_strip_dirty = false;
+    return !out->empty();
+}
 
 }  // namespace woc

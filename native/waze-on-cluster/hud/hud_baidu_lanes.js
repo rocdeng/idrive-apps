@@ -256,4 +256,28 @@ function recognizeBaiduLanes(pixels, width, height, channels) {
     return [];
 }
 
-module.exports = { recognizeBaiduLanes: recognizeBaiduLanes };
+function recognizeBaiduLanesStrip(strip, width, fullHeight, stripY0, stripH) {
+    if (!(strip instanceof Uint8Array) || !Number.isInteger(width) || !Number.isInteger(fullHeight) ||
+        !Number.isInteger(stripY0) || !Number.isInteger(stripH) ||
+        width < 320 || fullHeight < 200 || stripY0 < 0 || stripH <= 0 ||
+        stripY0 + stripH > fullHeight || strip.length !== width * stripH) return [];
+
+    var ry0 = Math.floor(fullHeight * 0.244);
+    var ry1 = Math.min(fullHeight - 1, Math.ceil(fullHeight * 0.325));
+    if (ry0 < stripY0 || ry1 >= stripY0 + stripH) return [];
+
+    var lumaAt = function(x, y) {
+        return strip[(y - stripY0) * width + x];
+    };
+    var regions = [
+        [Math.floor(width * 0.095), Math.floor(width * 0.352)],
+        [Math.floor(width * 0.648), Math.floor(width * 0.905)]
+    ];
+    for (var i = 0; i < regions.length; i++) {
+        var lanes = scanStrip(lumaAt, width, fullHeight, regions[i][0], regions[i][1], ry0, ry1);
+        if (lanes && lanes.length) return lanes;
+    }
+    return [];
+}
+
+module.exports = { recognizeBaiduLanes: recognizeBaiduLanes, recognizeBaiduLanesStrip: recognizeBaiduLanesStrip };

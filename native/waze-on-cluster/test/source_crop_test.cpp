@@ -174,10 +174,21 @@ int main()
     woc::CropRect dr;
     const char *kind = nullptr;
     expect(woc::detect_largest_card_crop(img.data(), 320, 320, 120, 1920, 720, 1088, 480, &dr, &kind) &&
-           dr.x >= 936 && dr.x <= 964 && dr.y >= 156 && dr.y <= 176 &&
-           dr.w >= 948 && dr.w <= 968 && dr.h >= 418 && dr.h <= 428 &&
+           dr.x >= 808 && dr.x <= 824 && dr.y >= 126 && dr.y <= 144 &&
+           dr.w == 1088 && dr.h == 480 &&
            std::string(kind) == "split-right",
-           "detects synthetic right-split map card with right-anchored 80% window");
+           "detects synthetic right-split map card with right-anchored 1:1 1088x480 window");
+    {
+        woc::CropRect nav = woc::split_right_window(710, 13, 1906, 707, 1920, 720, 1088, 480, true);
+        expect(nav.w == 1088 && nav.h == 480 && nav.x == 764 && nav.y == 134,
+               "split-right nav uses centered 1:1 1088x480 window");
+        woc::AutoCropTracker timed;
+        timed.reset({706, 84, 1200, 528}, 45);
+        expect(timed.should_probe(1000), "timed tracker probes first frame");
+        timed.observe(true, {764, 134, 1088, 480}, false, 1000);
+        expect(!timed.should_probe(1500), "timed tracker waits under 1 s");
+        expect(timed.should_probe(2000), "timed tracker probes at 1 s even before 45 frames");
+    }
     /* Synthetic left-split: map card on left, small card on right. */
     img.assign(320 * 120, 120);
     fill_card(2, 2, 24, 118, 80);

@@ -142,14 +142,14 @@ inline CropRect full_screen_window(uint32_t bx0, uint32_t by0, uint32_t bx1, uin
     return CropRect(rx, ry, rw, rh);
 }
 
-/* Split-screen right map card:
+/* Split-screen right map card (1:1 pixel crop when the card fits out_w x out_h
+ * so the cluster map stays at 100 % scale without VPP upscaling):
  * - Cruise mode (center_car = false): search bar on the left pushes the car
- *   to ~72 % across the right card, so anchor the 80 %-width window to the
- *   card's right edge (~64.5 % on cluster).
+ *   to ~72 % across the right card, so anchor the 1:1 window to the card's
+ *   right edge.
  * - Navigation mode (center_car = true): no search bar, car sits dead-centre
- *   (~50 %) of the right card, so centre the 80 %-width window horizontally
- *   (keeps car at ~50 % on cluster and trims top dial, bottom ETA, and right
- *   route progress bar). */
+ *   (~50 %) of the right card, so centre the 1:1 window horizontally (keeps
+ *   car at ~50 % on cluster and trims top dial and bottom ETA bar). */
 inline CropRect split_right_window(uint32_t bx0, uint32_t by0, uint32_t bx1, uint32_t by1,
                                    uint32_t src_w, uint32_t src_h, uint32_t out_w, uint32_t out_h,
                                    bool center_car = false)
@@ -158,8 +158,10 @@ inline CropRect split_right_window(uint32_t bx0, uint32_t by0, uint32_t bx1, uin
         return CropRect();
     const uint32_t bw = bx1 - bx0;
     const uint32_t bh = by1 - by0;
-    const uint32_t rw = (bw * 4 / 5) & ~1u;
-    const uint32_t rh = (uint32_t)(((uint64_t)rw * out_h + out_w / 2) / out_w) & ~1u;
+    const bool fit_1to1 = (out_w <= bw && out_h <= bh);
+    const uint32_t rw = fit_1to1 ? (out_w & ~1u) : ((bw * 4 / 5) & ~1u);
+    const uint32_t rh = fit_1to1 ? (out_h & ~1u)
+                                 : ((uint32_t)(((uint64_t)rw * out_h + out_w / 2) / out_w) & ~1u);
     if (rw < 16 || rh < 16 || rw > bw || rh > bh)
         return fit_aspect_rect(bx0, by0, bx1, by1, src_w, src_h, out_w, out_h);
     uint32_t rx = center_car ? ((bx0 + (bw - rw) / 2) & ~1u) : ((bx1 - rw) & ~1u);
@@ -170,6 +172,12 @@ inline CropRect split_right_window(uint32_t bx0, uint32_t by0, uint32_t bx1, uin
     if (ry + rh > src_h) ry = (src_h - rh) & ~1u;
     return CropRect(rx, ry, rw, rh);
 }
+
+/* Uncropped 1088x480 full-frame luma band containing CarLife split-screen
+ * Baidu Maps lane icons (y = 24.4%..32.5% = 117..156, padded to 114..158). */
+static constexpr uint32_t kCarlifeLaneStripW = 1088;
+static constexpr uint32_t kCarlifeLaneStripY0 = 114;
+static constexpr uint32_t kCarlifeLaneStripH = 44;
 
 /* Verifies that a CarLife 1920x720 candidate map card [card_x0, card_x1)
  * actually shows Baidu Maps (navigation or cruise) by detecting its circular
@@ -444,6 +452,7 @@ inline bool detect_largest_card_crop(const uint8_t *y_plane, size_t pitch,
 class AutoCropTracker {
 public:
     static constexpr uint32_t kDefaultInterval = 45; /* ~1.5-2 s at 25-30 fps */
+    static constexpr int64_t kMaxProbeMs = 1000;     /* keep lane strip aligned with 1 s HUD poll */
     static constexpr uint32_t kConfirmHits = 2;
 
     void reset(const CropRect &fallback, uint32_t interval = kDefaultInterval)
@@ -455,6 +464,7 @@ public:
         non_map_candidate_ = false;
         non_map_hits_ = 0;
         frames_ = 0;
+        last_probe_ms_ = 0;
         probed_once_ = false;
         interval_ = interval ? interval : kDefaultInterval;
     }
@@ -463,18 +473,23 @@ public:
     bool non_map() const { return non_map_; }
 
     /* Call once per decoded picture (when auto_crop is enabled). Returns true
-     * when this frame should be probed. */
-    bool should_probe()
+     * when this frame should be probed (at most every interval_ frames, or
+     * kMaxProbeMs ms when now_ms is supplied). */
+    bool should_probe(int64_t now_ms = 0)
     {
         if (!probed_once_)
+            return true;
+        if (now_ms > 0 && last_probe_ms_ > 0 && now_ms - last_probe_ms_ >= kMaxProbeMs)
             return true;
         return ++frames_ >= interval_;
     }
 
     /* Record the result of a probe. Returns true iff active() changed. */
-    bool observe(bool detected, const CropRect &rect, bool non_map = false)
+    bool observe(bool detected, const CropRect &rect, bool non_map = false, int64_t now_ms = 0)
     {
         frames_ = 0;
+        if (now_ms > 0)
+            last_probe_ms_ = now_ms;
         const bool first = !probed_once_;
         probed_once_ = true;
         if (!detected || !rect.valid()) {
@@ -532,6 +547,7 @@ private:
     bool non_map_candidate_ = false;
     uint32_t non_map_hits_ = 0;
     uint32_t frames_ = 0;
+    int64_t last_probe_ms_ = 0;
     uint32_t interval_ = kDefaultInterval;
     bool probed_once_ = false;
 };

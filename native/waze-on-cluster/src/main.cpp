@@ -76,17 +76,16 @@ const char kUnreadLocalConf[] = "/var/opt/waze-on-cluster/waze-on-cluster.local.
 
 // 默认 systemd RuntimeDirectory，与 OAP 取帧协议固定配对。
 // carlife：画面来自 CarLife（WOCL），HUD 只对它做百度车道识别；其他为 WOC1。
-bool save_hud_sample(const std::vector<uint8_t> &frame, gid_t group, uint64_t sampled_ms, bool carlife = false)
+bool save_hud_file(const char *tmp, const char *dst, const std::vector<uint8_t> &frame, gid_t group,
+                   uint64_t sampled_ms, bool carlife = false)
 {
-    const char tmp[] = "/run/waze-on-cluster/hud-frame.tmp";
-    const char dst[] = "/run/waze-on-cluster/hud-frame.yuv";
     const int fd = open(tmp, O_CREAT | O_EXCL | O_WRONLY | O_NOFOLLOW | O_CLOEXEC, 0600);
     if (fd < 0) {
         if (errno == EEXIST)
             unlink(tmp);  // 清理上次进程中止留下的临时帧
         return false;
     }
-    // WOC0 是车机确认 CarPlay 第二屏断开的空采样，和普通帧一样原子发布。
+    // WOC0 是车机确认断开的空采样，和普通帧一样原子发布。
     uint8_t header[12] = {'W', 'O', 'C', uint8_t(frame.empty() ? '0' : carlife ? 'L' : '1')};
     for (unsigned i = 0; i < 8; ++i)
         header[4 + i] = uint8_t(sampled_ms >> (8 * i));
@@ -105,6 +104,19 @@ bool save_hud_sample(const std::vector<uint8_t> &frame, gid_t group, uint64_t sa
         return false;
     }
     return true;
+}
+
+bool save_hud_sample(const std::vector<uint8_t> &frame, gid_t group, uint64_t sampled_ms, bool carlife = false)
+{
+    return save_hud_file("/run/waze-on-cluster/hud-frame.tmp", "/run/waze-on-cluster/hud-frame.yuv",
+                         frame, group, sampled_ms, carlife);
+}
+
+// CarLife 未裁剪全屏车道条带（1088x44 亮度图，约 47 KB），由 auto-crop 探测顺手裁出。
+bool save_lane_strip(const std::vector<uint8_t> &strip, gid_t group, uint64_t sampled_ms)
+{
+    return save_hud_file("/run/waze-on-cluster/hud-lanes.tmp", "/run/waze-on-cluster/hud-lanes.y",
+                         strip, group, sampled_ms, !strip.empty());
 }
 
 std::string status_line(const FeedStatus &s, const char *turn_card)
@@ -443,7 +455,7 @@ int serve(Config cfg)
     /* CarLife on a non-map screen (auto-crop): the map holds a copy of the
      * last picture made right after a probe saw a map screen, for at most
      * kCarlifeMapHoldMaxMs; without one, or after that, the stock map shows. */
-    std::vector<uint8_t> map_hold, map_hold_send;
+    std::vector<uint8_t> map_hold, map_hold_send, lane_strip;
     uint64_t map_hold_probes = 0, map_hold_id = 0;
     int64_t map_hold_since = 0;
     bool holding = false;
@@ -501,12 +513,16 @@ int serve(Config cfg)
         OutputPart part;
         bool clean = false;
         if (producer.take(&frame, &id, &same, &part, &clean)) {
+            uint32_t seq_w = 0, seq_h = 0;
+            const bool carlife = alt_state != AltScreen::Connected &&
+                                 producer.sequence(&seq_w, &seq_h) && seq_w == 1920 && seq_h == 720;
+            if (sample_hud && carlife && oap_gid != (gid_t)-1 && producer.take_lane_strip(&lane_strip) &&
+                lane_strip.size() == (size_t)kCarlifeLaneStripW * kCarlifeLaneStripH) {
+                save_lane_strip(lane_strip, oap_gid, (uint64_t)now);
+            }
             // 只取新收到的完整 CarPlay 帧。同画面的重发也可确认巡航提示仍然有效。
             if (hud_sample_due(sample_hud, picture_fps, now, next_hud_sample_ms) &&
                 clean && !part.set() && frame.size() == 1088 * atlas_height(480)) {
-                uint32_t seq_w = 0, seq_h = 0;
-                const bool carlife = alt_state != AltScreen::Connected &&
-                                     producer.sequence(&seq_w, &seq_h) && seq_w == 1920 && seq_h == 720;
                 const bool wrote = save_hud_sample(frame, oap_gid, (uint64_t)now, carlife);
                 if (wrote && hud_sample_log != 1) {
                     log_info("hud sample: publishing %zu-byte frames", frame.size());
@@ -574,8 +590,10 @@ int serve(Config cfg)
             }
         } else {
             sample_hud = false;
-            if (alt_state == AltScreen::Absent && !hud_disconnect_published && hud_sample_size && oap_gid != (gid_t)-1)
+            if (alt_state == AltScreen::Absent && !hud_disconnect_published && hud_sample_size && oap_gid != (gid_t)-1) {
                 hud_disconnect_published = save_hud_sample({}, oap_gid, (uint64_t)now);
+                save_lane_strip({}, oap_gid, (uint64_t)now);
+            }
         }
         was_hud_stream_active = hud_stream_active;
         /* Whose map it is: the phone whose guidance the navigation shows

@@ -4,11 +4,12 @@ const fs = require('fs');
 const { promisify } = require('util');
 const { recognizeBaiduTrafficLights } = require('./hud_baidu_traffic_light.js');
 const { recognizeBaiduSpeedLimit, recognizeBaiduWhiteSigns, recognizeBaiduCameraText } = require('./hud_baidu_speed_limit.js');
-const { recognizeBaiduLanes } = require('./hud_baidu_lanes.js');
+const { recognizeBaiduLanes, recognizeBaiduLanesStrip } = require('./hud_baidu_lanes.js');
 
 const open = promisify(fs.open), fstat = promisify(fs.fstat);
 const read = promisify(fs.read), close = promisify(fs.close);
 const WIDTH = 1088, HEIGHT = 480, BYTES = WIDTH * HEIGHT * 1.5;
+const LANE_STRIP_Y0 = 114, LANE_STRIP_H = 44, LANE_STRIP_BYTES = WIDTH * LANE_STRIP_H;
 const POLL = 500, INTERVAL = 1000, FRESH = 2800;
 // 投屏帧过期但写帧进程这段时间内还写过帧：投屏还在，只是没有新帧可读。这时只清掉从画面识别的内容，
 // 返回 STALE（三项都为 null），让车机给的路名和车道照常显示。超过 ALIVE 没有新帧才当作投屏没了（null）。
@@ -32,11 +33,14 @@ async function readFully(fd, buffer) {
 }
 
 class HudTrafficReader {
-    constructor(path = '/run/waze-on-cluster/hud-frame.yuv', clock = monotonicMs, log) {
+    constructor(path = '/run/waze-on-cluster/hud-frame.yuv', clock = monotonicMs, log, lanePath = '/run/waze-on-cluster/hud-lanes.y') {
         this.path = path;
+        this.lanePath = lanePath;
         this.clock = clock;
         this.log = log || { info: function() {}, warn: function() {} };
         this.header = Buffer.alloc(12);
+        this.laneHeader = Buffer.alloc(12);
+        this.laneFrame = null;
         this.lastDiagnostic = '';
         this.reset();
     }
@@ -63,6 +67,29 @@ class HudTrafficReader {
         this.shown = null;
         this.generation = (this.generation || 0) + 1;
         this.lastDiagnostic = '';
+    }
+
+    // 读取后端 auto-crop 顺手裁出的未裁剪全屏车道条带（1088x44 亮度图）；不存在或过期时返回 null，由调用方回退。
+    async readLaneStrip() {
+        if (!this.lanePath) return null;
+        let lfd;
+        try {
+            lfd = await open(this.lanePath, fs.constants.O_RDONLY | fs.constants.O_NOFOLLOW | fs.constants.O_NONBLOCK);
+            const st = await fstat(lfd);
+            if (!st.isFile() || st.size !== LANE_STRIP_BYTES + this.laneHeader.length) return null;
+            await readFully(lfd, this.laneHeader);
+            if (this.laneHeader.toString('ascii', 0, 4) !== 'WOCL') return null;
+            const lstamp = this.laneHeader.readUInt32LE(4) + this.laneHeader.readUInt32LE(8) * 0x100000000;
+            const now = this.clock();
+            if (!lstamp || lstamp > now || lstamp <= this.firstAllowed || now - lstamp >= FRESH) return null;
+            if (!this.laneFrame) this.laneFrame = Buffer.allocUnsafe(LANE_STRIP_BYTES);
+            await readFully(lfd, this.laneFrame);
+            return this.laneFrame;
+        } catch (_) {
+            return null;
+        } finally {
+            if (lfd !== undefined) await close(lfd).catch(() => {});
+        }
     }
 
     // 限速牌两种都读：整帧找红圈白底黑字的牌，画面中下部找红圈深色底白字的牌，导航和巡航一样。
@@ -133,7 +160,13 @@ class HudTrafficReader {
             const limit = signs.signKmh !== null ? signs.signKmh : recognizeBaiduSpeedLimit(bytes, WIDTH, HEIGHT, 0);
             const camera = signs.cameraKmh !== null ? signs.cameraKmh :
                 limit === null && recognizeBaiduCameraText(bytes, WIDTH, HEIGHT, 0) ? 'text' : null;
-            const lanes = carlife ? recognizeBaiduLanes(bytes, WIDTH, HEIGHT, 0) : [];
+            let lanes = [];
+            if (carlife) {
+                const strip = await this.readLaneStrip();
+                lanes = strip
+                    ? recognizeBaiduLanesStrip(strip, WIDTH, HEIGHT, LANE_STRIP_Y0, LANE_STRIP_H)
+                    : recognizeBaiduLanes(bytes, WIDTH, HEIGHT, 0);
+            }
             const lanesKey = lanes.length ? JSON.stringify(lanes) : '';
             const prevList = this.pendingLights || [];
             // 过期或有歧义即留白，不从旧值自行递减；无倒计时“注意”需连续两帧确认。
@@ -169,6 +202,10 @@ class HudTrafficReader {
             if (camera !== this.pendingCamera) {
                 const label = camera === 'text' ? 'text only' : camera + ' km/h';
                 this.log.info('traffic frame: ' + (camera === null ? 'speed camera card gone' : 'speed camera card ' + label + ' at stamp ' + stamp));
+            }
+            if (lanesKey !== this.pendingLanesKey) {
+                const desc = lanes.map(l => l.directions.join('+') + (l.recommended ? '*' : '')).join(' | ');
+                this.log.info('traffic frame: ' + (lanes.length ? ('recognized ' + lanes.length + ' carlife lanes (' + desc + ') at stamp ' + stamp) : 'carlife lanes gone'));
             }
             this.pendingLight = observed;
             this.pendingLights = observedList;
