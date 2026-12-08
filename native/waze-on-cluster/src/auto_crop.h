@@ -132,13 +132,17 @@ inline CropRect full_screen_window(uint32_t bx0, uint32_t by0, uint32_t bx1, uin
     return CropRect(rx, ry, rw, rh);
 }
 
-/* Split-screen right map card: Baidu Maps places the car near ~72 % across
- * the right card (to clear the left search bar) and the speedometer ring near
- * y = 48..154. Anchoring an 80 %-width (~960x424) window to the card's right
- * edge pulls the car closer to the BMW cluster centre (~64.5 %) and cleanly
- * trims both the top speedometer/search bar and the bottom road-name pill. */
+/* Split-screen right map card:
+ * - Cruise mode (center_car = false): search bar on the left pushes the car
+ *   to ~72 % across the right card, so anchor the 80 %-width window to the
+ *   card's right edge (~64.5 % on cluster).
+ * - Navigation mode (center_car = true): no search bar, car sits dead-centre
+ *   (~50 %) of the right card, so centre the 80 %-width window horizontally
+ *   (keeps car at ~50 % on cluster and trims top dial, bottom ETA, and right
+ *   route progress bar). */
 inline CropRect split_right_window(uint32_t bx0, uint32_t by0, uint32_t bx1, uint32_t by1,
-                                   uint32_t src_w, uint32_t src_h, uint32_t out_w, uint32_t out_h)
+                                   uint32_t src_w, uint32_t src_h, uint32_t out_w, uint32_t out_h,
+                                   bool center_car = false)
 {
     if (bx1 <= bx0 || by1 <= by0 || !out_w || !out_h)
         return CropRect();
@@ -148,7 +152,7 @@ inline CropRect split_right_window(uint32_t bx0, uint32_t by0, uint32_t bx1, uin
     const uint32_t rh = (uint32_t)(((uint64_t)rw * out_h + out_w / 2) / out_w) & ~1u;
     if (rw < 16 || rh < 16 || rw > bw || rh > bh)
         return fit_aspect_rect(bx0, by0, bx1, by1, src_w, src_h, out_w, out_h);
-    uint32_t rx = (bx1 - rw) & ~1u;
+    uint32_t rx = center_car ? ((bx0 + (bw - rw) / 2) & ~1u) : ((bx1 - rw) & ~1u);
     uint32_t ry = (by0 + (bh > rh ? (bh - rh) * 57 / 100 : 0)) & ~1u;
     if (rx < bx0) rx = (bx0 + 1) & ~1u;
     if (ry < by0) ry = (by0 + 1) & ~1u;
@@ -168,7 +172,8 @@ inline CropRect split_right_window(uint32_t bx0, uint32_t by0, uint32_t bx1, uin
 inline bool detect_carlife_map_dial_nv12(const uint8_t *y_plane, const uint8_t *uv_plane,
                                          size_t pitch, uint32_t sample_w, uint32_t sample_h,
                                          uint32_t src_w, uint32_t src_h,
-                                         uint32_t card_x0, uint32_t card_x1)
+                                         uint32_t card_x0, uint32_t card_x1,
+                                         uint32_t *out_cx = nullptr)
 {
     if (!y_plane || !uv_plane || sample_w < 64 || sample_h < 32 || src_w != 1920 || src_h != 720)
         return true;
@@ -201,7 +206,9 @@ inline bool detect_carlife_map_dial_nv12(const uint8_t *y_plane, const uint8_t *
         return false;
 
     static const float kRadii[2] = {50.0f, 54.0f};
-    for (uint32_t cy = 84; cy <= 112; cy += 4) {
+    int best_ring = 0, best_inner = 0;
+    uint32_t best_cx = 0;
+    for (uint32_t cy = 64; cy <= 116; cy += 4) {
         for (uint32_t cx = min_cx; cx <= max_cx; cx += 6) {
             for (int ri = 0; ri < 2; ++ri) {
                 const float R = kRadii[ri];
@@ -232,10 +239,18 @@ inline bool detect_carlife_map_dial_nv12(const uint8_t *y_plane, const uint8_t *
                 }
                 const int ring = std::max(ring_blue, ring_red);
                 const int inner = std::max(in_white, in_dark);
-                if (ring >= 16 && inner >= 24)
-                    return true;
+                if (ring >= 16 && inner >= 24 &&
+                    (ring > best_ring || (ring == best_ring && inner > best_inner))) {
+                    best_ring = ring;
+                    best_inner = inner;
+                    best_cx = cx;
+                }
             }
         }
+    }
+    if (best_ring > 0) {
+        if (out_cx) *out_cx = best_cx;
+        return true;
     }
     return false;
 }
@@ -377,17 +392,19 @@ inline bool detect_largest_card_crop(const uint8_t *y_plane, size_t pitch,
     const uint32_t pad_x = 2;
     const uint32_t cx0 = std::min(src_w, card_x0 + pad_x);
     const uint32_t cx1 = card_x1 > pad_x ? card_x1 - pad_x : card_x1;
+    uint32_t dial_cx = 0;
     if (verify_map && !detect_carlife_map_dial_nv12(y_plane, uv_plane, pitch, sample_w, sample_h,
-                                                    src_w, src_h, cx0, cx1))
+                                                    src_w, src_h, cx0, cx1, &dial_cx))
         return mark_non_map("non-map");
     CropRect r = fit_aspect_rect(cx0, margin_y, cx1, src_h - margin_y, src_w, src_h, out_w, out_h);
     if (!r.valid())
         return false;
 
     /* A card as wide as the screen is the full-screen map: the same centred
-     * window as above. A right-split card uses split_right_window (80 % width
-     * anchored right) so the car sits closer to the cluster centre without
-     * slicing the top speedometer ring. */
+     * window as above. A right-split card uses split_right_window: centred
+     * horizontally when the speed dial is on the card's left (navigation, car
+     * at 50 % of card), or anchored right when the dial is shifted right by
+     * the search bar (cruise, car at ~72 % of card). */
     const bool wide = r.w * 10 >= src_w * 7;
     const bool right_split = !wide && (r.x + r.w / 2 > src_w / 2);
     if (wide) {
@@ -395,7 +412,8 @@ inline bool detect_largest_card_crop(const uint8_t *y_plane, size_t pitch,
         if (wr.valid())
             r = wr;
     } else if (right_split) {
-        const CropRect sr = split_right_window(cx0, margin_y, cx1, src_h - margin_y, src_w, src_h, out_w, out_h);
+        const bool center_car = (dial_cx > 0 && dial_cx < cx0 + (cx1 - cx0) / 3);
+        const CropRect sr = split_right_window(cx0, margin_y, cx1, src_h - margin_y, src_w, src_h, out_w, out_h, center_car);
         if (sr.valid())
             r = sr;
     }
