@@ -503,16 +503,16 @@
             var p = 1 - Math.min(1, state.distanceM / state.initialDistanceM);
             if (p > 0) rect(safeX(12), safeY(158), safeW(429 * p), safeH(3.5), safeH(1.75), WHITE);
         }
-        var etaLine = formatEtaCompact(state), etaSz = safeFont(17 * fs), etaW = 0;
+        var etaLine = formatEtaCompact(state), etaSz = safeFont(20 * fs), etaW = 0;
         if (etaLine) {
-            etaLine = s.fitText(etaLine, etaSz, safeW(215));
+            etaLine = s.fitText(etaLine, etaSz, safeW(235));
             etaW = s.measure(etaLine, etaSz) / SAFE_SCALE_X;
-            text(etaLine, safeX(441 - etaW), centeredTextY(s, etaLine, 180, etaSz), etaSz, D_SUB);
+            text(etaLine, safeX(441 - etaW), centeredTextY(s, etaLine, 181, etaSz), etaSz, WHITE);
         }
         if (state.currentRoad) {
-            var crSz = safeFont(17 * fs);
+            var crSz = safeFont(20 * fs);
             var cr = s.fitText(state.currentRoad, crSz, safeW(441 - 12 - etaW - 14));
-            text(cr, safeX(12), centeredTextY(s, cr, 180, crSz), crSz, D_SUB);
+            text(cr, safeX(12), centeredTextY(s, cr, 181, crSz), crSz, WHITE);
         }
         return s.pixels;
     }
@@ -748,7 +748,12 @@
         // 字号按 44 的牌设计，小牌（风格 1 顶栏 36）按比例缩小，大牌不放大。
         var sz = (limitStr.length === 3 ? 17 : 21) * Math.min(1, w / safeW(44));
         var fsz = safeFont(sz);
-        s.text(limitStr, cx - s.measure(limitStr, fsz) / 2, cy - fsz * 0.61, fsz, [18, 20, 24]);
+        var bounds = Array.from(limitStr).reduce(function(b, ch) {
+            var g = s.font && s.font.glyph(ch);
+            return g ? [Math.min(b[0], g.y / 64), Math.max(b[1], g.y / 64 + g.h / (g.s || 64))] : b;
+        }, [Infinity, -Infinity]);
+        var mid = isFinite(bounds[0]) ? (bounds[0] + bounds[1]) / 2 : 0.5;
+        s.text(limitStr, cx - s.measure(limitStr, fsz) / 2, cy - mid * fsz, fsz, [18, 20, 24]);
     }
     function drawGlowDot(s, cx, cy, w, h, color) {
         var rx = w / 2, ry = h / 2;
@@ -823,12 +828,16 @@
         } else {
             rect(safeX(8), safeY(158), safeW(438), safeH(1), 0, [42, 46, 52], 1);
         }
-        if (state.currentRoad) text(state.currentRoad, safeX(8), safeY(170), safeFont(19 * fs), [152, 160, 170], safeW(215));
-        var etaLine = formatEtaCompact(state);
+        var etaLine = formatEtaCompact(state), esz = safeFont(18.5 * fs), etaW = 0;
         if (etaLine) {
-            var esz = safeFont(15.5 * fs);
-            var ew = Math.min(safeW(215), s.measure(etaLine, esz));
-            text(etaLine, safeX(446) - ew, safeY(173), esz, WHITE, safeW(215));
+            etaLine = s.fitText(etaLine, esz, safeW(235));
+            etaW = s.measure(etaLine, esz) / SAFE_SCALE_X;
+            text(etaLine, safeX(446 - etaW), centeredTextY(s, etaLine, 181, esz), esz, WHITE);
+        }
+        if (state.currentRoad) {
+            var crSz = safeFont(20 * fs);
+            var cr = s.fitText(state.currentRoad, crSz, safeW(446 - 8 - etaW - 14));
+            text(cr, safeX(8), centeredTextY(s, cr, 181, crSz), crSz, WHITE);
         }
         return s.pixels;
     }
@@ -935,16 +944,16 @@
             var p = 1 - Math.min(1, state.distanceM / state.initialDistanceM);
             if (p > 0) rect(safeX(14), safeY(157.5), safeW(425 * p), safeH(5), safeH(2.5), WHITE);
         }
-        var etaLine = formatEtaCompact(state), esz = safeFont(15.5 * fs), etaW = 0;
+        var etaLine = formatEtaCompact(state), esz = safeFont(18.5 * fs), etaW = 0;
         if (etaLine) {
-            etaLine = s.fitText(etaLine, esz, safeW(215));
+            etaLine = s.fitText(etaLine, esz, safeW(235));
             etaW = s.measure(etaLine, esz) / SAFE_SCALE_X;
-            text(etaLine, safeX(439 - etaW), centeredTextY(s, etaLine, 178, esz), esz, D_SUB);
+            text(etaLine, safeX(439 - etaW), centeredTextY(s, etaLine, 180, esz), esz, WHITE);
         }
         if (state.currentRoad) {
-            var crSize = safeFont(19 * fs);
+            var crSize = safeFont(20 * fs);
             var cr = s.fitText(state.currentRoad, crSize, safeW(439 - 14 - etaW - 16));
-            text(cr, safeX(14), centeredTextY(s, cr, 178, crSize), crSize, WHITE);
+            text(cr, safeX(14), centeredTextY(s, cr, 180, crSize), crSize, WHITE);
         }
         return s.pixels;
     }
