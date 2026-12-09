@@ -76,31 +76,48 @@ function classifyLaneBlob(lumaAt, colBg, rx0, bx0, bx1, by0, by1) {
     var hasRight = rightAny >= minBranchPx;
 
     // 左侧分支 / 掉头分支（x <= sx - sideOff）
-    var leftAny = 0, leftBright = 0, leftLowerAny = 0;
-    var uturnY0 = by0 + Math.floor(bh * 0.62);
+    var leftAny = 0, leftBright = 0, leftUpperAny = 0, leftLowerAny = 0;
+    var leftMinY = by1 + 1, leftMaxY = by0 - 1;
+    var uturnUpperY1 = by0 + Math.floor(bh * 0.48);
+    var uturnLowerY0 = by0 + Math.floor(bh * 0.65);
     for (var ly = branchY0; ly <= branchY1; ly++) {
         for (var lx = bx0; lx <= sx - sideOff; lx++) {
             var lv = delta(lx, ly);
             if (lv >= dimT) {
                 leftAny++;
                 if (lv >= brightT) leftBright++;
-                if (ly >= uturnY0) leftLowerAny++;
+                if (ly < leftMinY) leftMinY = ly;
+                if (ly > leftMaxY) leftMaxY = ly;
+                if (ly <= uturnUpperY1) leftUpperAny++;
+                if (ly >= uturnLowerY0) leftLowerAny++;
             }
         }
     }
     var hasLeftOrUturn = leftAny >= minBranchPx;
     var hasUturn = false, hasLeft = false;
     if (hasLeftOrUturn) {
-        // 掉头箭头的左支向下钩入下半区，且与主杆之间存在明显空隙
-        var gapEmpty = 0, gapTotal = 0;
+        // 掉头箭头与左转箭头的关键区别：
+        // 1) 掉头从上半拱起并垂直到下半区，左侧纵向跨度明显（>= 48% 高度），且上下半区都有像素；
+        // 2) 掉头在左侧纵向中点附近与主杆之间是中空的（拱顶在上方），而左转（含低位左转+直行）
+        //    在左侧纵向中点必然有一条水平杆横穿 gapX 连向主杆。
+        var leftSpan = leftMaxY >= leftMinY ? (leftMaxY - leftMinY + 1) : 0;
+        var midLeftY = Math.round((leftMinY + leftMaxY) / 2);
         var gapX = sx - Math.max(3, Math.round(bh * 0.13));
+        var midShaftHits = 0, gapEmpty = 0, gapTotal = 0;
         if (gapX > bx0) {
-            for (var gy = by0 + Math.floor(bh * 0.45); gy <= by1 - 2; gy++) {
+            for (var sy = Math.max(by0, midLeftY - 2); sy <= Math.min(by1, midLeftY + 2); sy++) {
+                if (delta(gapX, sy) >= dimT) midShaftHits++;
+            }
+            for (var gy = by0 + Math.floor(bh * 0.48); gy <= by1 - 2; gy++) {
                 gapTotal++;
                 if (delta(gapX, gy) < dimT) gapEmpty++;
             }
         }
-        if (leftLowerAny >= Math.max(6, Math.round(leftAny * 0.25)) && gapTotal > 0 && gapEmpty >= gapTotal * 0.5) {
+        if (leftSpan >= Math.round(bh * 0.48) &&
+            leftUpperAny >= 3 &&
+            leftLowerAny >= Math.max(6, Math.round(leftAny * 0.25)) &&
+            midShaftHits <= 1 &&
+            gapTotal > 0 && gapEmpty >= gapTotal * 0.75) {
             hasUturn = true;
         } else {
             hasLeft = true;

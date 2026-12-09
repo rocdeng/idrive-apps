@@ -29,6 +29,23 @@
             }
         }
     };
+    Surface.prototype.borderedRect = function(x, y, w, h, radius, fillColor, fillAlpha, borderColor, borderWidth) {
+        var r = Math.min(radius, w / 2, h / 2);
+        for (var py = Math.max(0, Math.floor(y - 1)); py < Math.min(H, Math.ceil(y + h + 1)); py++) {
+            for (var px = Math.max(0, Math.floor(x - 1)); px < Math.min(W, Math.ceil(x + w + 1)); px++) {
+                var cx = px + 0.5, cy = py + 0.5;
+                var qx = Math.abs(cx - (x + w / 2)) - (w / 2 - r);
+                var qy = Math.abs(cy - (y + h / 2)) - (h / 2 - r);
+                var sd = Math.hypot(Math.max(qx, 0), Math.max(qy, 0)) + Math.min(Math.max(qx, qy), 0) - r;
+                var outer = Math.max(0, Math.min(1, 0.5 - sd));
+                if (outer <= 0) continue;
+                var inner = Math.max(0, Math.min(1, 0.5 - (sd + borderWidth)));
+                var border = Math.max(0, outer - inner);
+                if (inner > 0 && fillAlpha > 0) this.pixel(px, py, fillColor, fillAlpha * inner);
+                if (border > 0) this.pixel(px, py, borderColor, border);
+            }
+        }
+    };
     function sampleGradient(grad, t) {
         var a, b, u, alpha;
         if (t <= 0.42) {
@@ -419,7 +436,7 @@
         // 1. 左翼限速/电子眼，右翼红绿灯（与巡航模式统一风格）
         var hasSpeed = hasLimitSign(state);
         if (hasSpeed) {
-            drawLimitSigns(s, state, 34, 34, 44, function(cx, cy, d, label) { drawSpeedSignD(s, cx, cy, d, label); });
+            drawLimitSigns(s, state, 34, 42, 44, function(cx, cy, d, label) { drawSpeedSignD(s, cx, cy, d, label); });
         }
         var light = pickNavTrafficLight(state);
         var lightLeft = 445;
@@ -429,8 +446,8 @@
             var lt = light.seconds !== null ? String(light.seconds) : (light.text || '注意');
             var lsz = safeFont(light.seconds !== null ? 27 : 16);
             var tx = safeX(442) - s.measure(lt, lsz);
-            drawTrafficIcon(s, tx - safeW(21), safeY(34), 30, light.direction, lc);
-            text(lt, tx, centeredTextY(s, lt, 34, lsz), lsz, lc, 0, light.seconds !== null);
+            drawTrafficIcon(s, tx - safeW(21), safeY(42), 30, light.direction, lc);
+            text(lt, tx, centeredTextY(s, lt, 42, lsz), lsz, lc, 0, light.seconds !== null);
             lightLeft = (tx - safeX(0)) / SAFE_SCALE_X - 38;
         }
 
@@ -450,10 +467,10 @@
         var dw = s.measure(dist.value, digitSize), uw = dist.unit ? s.measure(dist.unit, unitSize) : 0;
         var totalW = arrowW + arrowGap + (dw + unitGap + uw) / SAFE_SCALE_X;
         var hx = 226.5 - totalW / 2;
-        if (hasDir) mainArrow(s, state, safeX(hx), safeY(4), safeW(54), safeH(54));
+        if (hasDir) mainArrow(s, state, safeX(hx), safeY(12), safeW(54), safeH(54));
         var dx = safeX(hx + arrowW + arrowGap);
-        if (dist.value) text(dist.value, dx, inkBottomY(s, dist.value, 48, digitSize), digitSize, WHITE, 0, true);
-        if (dist.unit) text(dist.unit, dx + dw + unitGap, inkBottomY(s, dist.unit, 48, unitSize), unitSize, [214, 218, 224]);
+        if (dist.value) text(dist.value, dx, inkBottomY(s, dist.value, 56, digitSize), digitSize, WHITE, 0, true);
+        if (dist.unit) text(dist.unit, dx + dw + unitGap, inkBottomY(s, dist.unit, 56, unitSize), unitSize, [214, 218, 224]);
 
         // 3. 居中目标路名 / 出口标牌（有测速距离时自动收窄宽度避让）
         var hasCamDist = !!(hasSpeed && state.speedCamera && state.speedCamera.distanceM !== null && state.speedCamera.distanceM !== undefined);
@@ -462,46 +479,49 @@
         var road = state.nextRoad || state.instruction;
         if (exitTitle) {
             var esz = safeFont(20 * fs);
-            var et = s.fitText(exitTitle, esz, safeW(maxRoadW - 18));
+            var et = s.fitText(exitTitle, esz, safeW(maxRoadW - 22));
             var ew = s.measure(et, esz) / SAFE_SCALE_X;
-            var bw = ew + 18, bh = 26;
-            rect(safeX(226.5 - bw / 2), safeY(74 - bh / 2), safeW(bw), safeH(bh), safeH(6), TRACK);
-            text(et, safeX(226.5 - ew / 2), centeredTextY(s, et, 74, esz), esz, WHITE);
+            var bw = ew + 20, bh = 28;
+            s.borderedRect(safeX(226.5 - bw / 2), safeY(83 - bh / 2), safeW(bw), safeH(bh), safeH(7), [255, 196, 45], 0.24, [255, 210, 64], safeH(1.8));
+            text(et, safeX(226.5 - ew / 2), centeredTextY(s, et, 83, esz), esz, WHITE, 0, true);
         } else if (road) {
             var rsz = safeFont(24 * fs);
             var rt = s.fitText(road, rsz, safeW(maxRoadW));
             var rw = s.measure(rt, rsz) / SAFE_SCALE_X;
-            text(rt, safeX(226.5 - rw / 2), centeredTextY(s, rt, 74, rsz), rsz, WHITE);
+            text(rt, safeX(226.5 - rw / 2), centeredTextY(s, rt, 83, rsz), rsz, WHITE);
         }
 
-        // 4. 全宽独立车道区（44px 高度，与巡航车道同一视觉尺度）
+        // 4. 全宽独立车道区（紧凑 36px 高度，为上方转向与路名腾出垂直空间）
         if (state.lanes.length) {
             var n = state.lanes.length;
-            var cell = Math.min(46, 410 / n);
+            var cell = Math.min(40, 390 / n);
             var x0 = (453 - cell * n) / 2;
-            var top = 98;
+            var top = 109;
             state.lanes.forEach(function(lane, i) {
                 var cx = x0 + i * cell;
-                if (i && lane.leftBoundary === 'solid') rect(safeX(cx - 0.8), safeY(top), safeW(1.6), safeH(44), 0, [170, 178, 188]);
+                if (i && lane.leftBoundary === 'solid') rect(safeX(cx - 0.8), safeY(top), safeW(1.6), safeH(36), 0, [170, 178, 188]);
                 if (i && lane.leftBoundary === 'dashed') {
-                    for (var dy = top; dy < top + 44; dy += 6.5) {
-                        rect(safeX(cx - 0.8), safeY(dy), safeW(1.6), safeH(Math.min(4, top + 44 - dy)), 0, [88, 95, 106]);
+                    for (var dy = top; dy < top + 36; dy += 6) {
+                        rect(safeX(cx - 0.8), safeY(dy), safeW(1.6), safeH(Math.min(3.5, top + 36 - dy)), 0, [88, 95, 106]);
                     }
                 }
-                var ah = 38, aw = Math.min(cell - 8, ah * 44 / 62);
-                laneArrows(s, lane, state, cx + (cell - aw) / 2, 120 - ah / 2, aw, ah, D_GREEN, D_GRAY, [0, 0, 0]);
+                var ah = 30, aw = Math.min(cell - 8, ah * 44 / 62);
+                laneArrows(s, lane, state, cx + (cell - aw) / 2, 127 - ah / 2, aw, ah, D_GREEN, D_GRAY, [0, 0, 0]);
                 if (lane.recommended) {
-                    var rw2 = Math.min(32, cell - 10);
-                    rect(safeX(cx + (cell - rw2) / 2), safeY(top + 47), safeW(rw2), safeH(3.2), safeH(1.6), D_GREEN);
+                    var rw2 = Math.min(26, cell - 10);
+                    rect(safeX(cx + (cell - rw2) / 2), safeY(top + 38), safeW(rw2), safeH(3), safeH(1.5), D_GREEN);
                 }
             });
         }
 
-        // 5. 底部地平线：全宽细进度条 + 当前道路（左）与 ETA（右）
-        rect(safeX(12), safeY(158), safeW(429), safeH(3.5), safeH(1.75), [46, 52, 62]);
+        // 5. 底部地平线：全宽细进度条（带进度亮点）+ 当前道路（左）与 ETA（右）
+        rect(safeX(12), safeY(158), safeW(429), safeH(3.5), safeH(1.75), [102, 112, 124]);
         if (state.initialDistanceM > 0 && state.distanceM !== null) {
             var p = 1 - Math.min(1, state.distanceM / state.initialDistanceM);
-            if (p > 0) rect(safeX(12), safeY(158), safeW(429 * p), safeH(3.5), safeH(1.75), WHITE);
+            if (p > 0) {
+                rect(safeX(12), safeY(158), safeW(429 * p), safeH(3.5), safeH(1.75), WHITE);
+                drawGlowDot(s, safeX(12 + 429 * p), safeY(159.75), safeW(8), safeH(8), WHITE);
+            }
         }
         var etaLine = formatEtaCompact(state), etaSz = safeFont(20 * fs), etaW = 0;
         if (etaLine) {

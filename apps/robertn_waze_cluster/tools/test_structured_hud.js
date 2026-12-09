@@ -494,12 +494,12 @@ async function main() {
         assert.deepStrictEqual(renderer.render(laneView, laneFont, null, 100, other), pixels, '风格 ' + other + ' 按风格 1 绘制');
     }
     const at = (x, y) => Array.from(pixels.slice((y * 800 + x) * 4, (y * 800 + x) * 4 + 4));
-    assert(at(400, 246)[3] > 0, '实线保持连续');
-    assert(at(319, 240)[3] > 0, '推荐车道也按数据画虚线');
-    assert.strictEqual(at(319, 246)[3], 0, '虚线分段间留空');
-    assert.strictEqual(at(481, 246)[3], 0, '未知边界不画线');
-    assert.deepStrictEqual(at(278, 322), [61, 220, 151, 255], '推荐车道显示绿色底线');
-    assert.strictEqual(at(244, 240)[3], 0, '推荐车道保持透明底');
+    assert(at(400, 287)[3] > 0, '实线保持连续');
+    assert(at(330, 258)[3] > 0, '推荐车道也按数据画虚线');
+    assert.strictEqual(at(330, 264)[3], 0, '虚线分段间留空');
+    assert.strictEqual(at(470, 290)[3], 0, '未知边界不画线');
+    assert.deepStrictEqual(at(278, 327), [61, 220, 151, 255], '推荐车道显示绿色底线');
+    assert.strictEqual(at(261, 259)[3], 0, '推荐车道保持透明底');
     assert.strictEqual(nav.snapshot({ lanes: [{ directions: [] }, lanes[2]] }).lanes.length, 2, '无箭头车道保留边界位置');
     console.log('通过：风格 1 推荐绿线、透明底、实际虚实边界与未知边界隐藏，非法风格编号按风格 1');
     testArrowLighting();
