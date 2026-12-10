@@ -547,12 +547,13 @@ HudEngine.prototype.readTraffic = function(state) {
         if (state.state === 'navigating' && !state.currentRoad && guidance && guidance.currentRoad) {
             state.currentRoad = guidance.currentRoad() || '';
         }
+        var screenLanes = alerts && Array.isArray(alerts.lanes) && alerts.lanes.length ? alerts.lanes : null;
         if (state.state === 'cruising') {
             // 路名来自车机。投屏帧只是过期时读取器给的是三项为空的结果，路名照常显示；
             // 投屏没了（null）时巡航 HUD 和以前一样收起。
             var road = alerts && guidance && guidance.currentRoad ? guidance.currentRoad() : '';
-            var lanes = self.cruiseLanes();
-            // 车道来自车机，不依赖投屏帧；只有车道时也显示。
+            // 导航界面截取到车道时优先使用，避免车机自身车道数据更新滞后；无截取车道时再回退车机车道。
+            var lanes = screenLanes || self.cruiseLanes();
             if (!lanes.length && (!alerts || (!road && !alerts.trafficLight && alerts.speedLimitKmh == null && !alerts.speedCamera))) {
                 self.hide(self.idleReason ? 'unavailable' : 'waiting', self.idleReason);
                 return;
@@ -566,8 +567,8 @@ HudEngine.prototype.readTraffic = function(state) {
                 state.trafficLights = alerts.trafficLights;
             }
             if (state.speedLimitKmh == null) state.speedLimitKmh = alerts.speedLimitKmh;
-            if ((!state.lanes || !state.lanes.length) && Array.isArray(alerts.lanes) && alerts.lanes.length) {
-                state.lanes = alerts.lanes;
+            if (screenLanes) {
+                state.lanes = screenLanes;
             }
             // 有路段限速时，纯文字抓拍不占用限速牌。带数字的电子眼按原规则绘制。
             if (alerts.speedCamera && (!alerts.speedCamera.textOnly || state.speedLimitKmh == null)) {

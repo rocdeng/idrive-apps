@@ -163,9 +163,8 @@ class HudTrafficReader {
             let lanes = [];
             if (carlife) {
                 const strip = await this.readLaneStrip();
-                lanes = strip
-                    ? recognizeBaiduLanesStrip(strip, WIDTH, HEIGHT, LANE_STRIP_Y0, LANE_STRIP_H)
-                    : recognizeBaiduLanes(bytes, WIDTH, HEIGHT, 0);
+                if (strip) lanes = recognizeBaiduLanesStrip(strip, WIDTH, HEIGHT, LANE_STRIP_Y0, LANE_STRIP_H);
+                if (!lanes.length) lanes = recognizeBaiduLanes(bytes, WIDTH, HEIGHT, 0);
             }
             const lanesKey = lanes.length ? JSON.stringify(lanes) : '';
             const prevList = this.pendingLights || [];

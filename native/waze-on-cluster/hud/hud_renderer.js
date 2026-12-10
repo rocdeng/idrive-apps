@@ -407,7 +407,7 @@
         }
     }
     var CRUISE_LANE_W = 44, CRUISE_LANE_H = 44;
-    // 巡航时没有路线：上层独立居中绘制更大更清晰的车道箭头，推荐车道绿色，其余浅灰。
+    // 巡航时没有路线：上层独立居中绘制更大更清晰的车道箭头，推荐车道绿色，其余纯白保证前挡清晰度。
     function drawCruiseLanes(s, state, x0, cy, cell) {
         var top = cy - CRUISE_LANE_H / 2;
         state.lanes.forEach(function(lane, i) {
@@ -419,7 +419,7 @@
                 }
             }
             var ah = CRUISE_LANE_H - 6, aw = Math.min(cell - 8, ah * 44 / 62);
-            laneArrows(s, lane, state, x + (cell - aw) / 2, cy - ah / 2, aw, ah, D_GREEN, [182, 190, 202], [0, 0, 0]);
+            laneArrows(s, lane, state, x + (cell - aw) / 2, cy - ah / 2, aw, ah, D_GREEN, WHITE, [0, 0, 0]);
         });
     }
     function renderCruise(s, state, fs, style) {
