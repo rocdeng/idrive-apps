@@ -5,7 +5,8 @@
 #   make test                 host build + NAL, RTP, the SPS fields, the decoder
 #                             against a fake MSDK, receive queue and catch-up, stream health,
 #                             keyframe wait, the turn-box setting, the turn card and the
-#                             navigation's route box and arrival time it shows, the map's saved settings,
+#                             navigation's route box and arrival time it shows, the cluster's navigation
+#                             view that keeps the box empty, the map's saved settings,
 #                             the opt-in settings, aapd's input relay payloads, the map feed
 #                             against the shared renderer, the kit's tests, patcher,
 #                             the aapd locator on every build in AAPD_BIN and
@@ -58,8 +59,8 @@ VERSION := $(shell sed -n 's/^ *"version": *"\([^"]*\)".*/\1/p' component.json)
 # The capture, decode and map feed (own files), the kit's atlas, packing and
 # geometry, and the shared renderer's client.
 WOC_SRC = src/main.cpp src/refused.cpp src/video_producer.cpp src/carlife_sampler.cpp src/freeze_watch.cpp src/alt_screen.cpp src/map_feed.cpp src/map_feeds.cpp src/atlas_scale.cpp src/control.cpp src/h264_source.cpp \
-          src/guide_setting.cpp src/turn_card.cpp src/card_font.cpp src/card_font_data.cpp src/turn_card_setting.cpp \
-          src/route_box.cpp src/guidance_link.cpp \
+          src/guide_setting.cpp src/turn_card.cpp src/card_font.cpp src/card_font_data.cpp src/card_pack.cpp src/turn_card_setting.cpp \
+          src/route_box.cpp src/guidance_hook.cpp src/guidance_link.cpp \
           src/keys.cpp src/map_state.cpp src/opt_in.cpp \
           src/udp_source.cpp src/avb_source.cpp src/framing_probe.cpp src/rtp_h264.cpp src/sps_info.cpp \
           src/decoder_msdk.cpp src/nal_reader.cpp src/stream_health.cpp $(KIT)/map_geometry.cpp $(KIT)/yuv_atlas.cpp \
@@ -73,7 +74,8 @@ CPP_TESTS = $(BUILD)/host/nal_reader_test $(BUILD)/host/rtp_h264_test $(BUILD)/h
 		$(BUILD)/host/map_feed_test $(BUILD)/host/keyframe_wait_test $(BUILD)/host/freeze_watch_test \
 		$(BUILD)/host/alt_screen_test $(BUILD)/host/packet_queue_test \
 		$(BUILD)/host/stream_health_test $(BUILD)/host/source_crop_test \
-		$(BUILD)/host/map_rect_test $(BUILD)/host/guide_setting_test $(BUILD)/host/turn_card_test $(BUILD)/host/route_box_test \
+		$(BUILD)/host/map_rect_test $(BUILD)/host/guide_setting_test $(BUILD)/host/turn_card_test $(BUILD)/host/route_box_test $(BUILD)/host/guidance_hook_test \
+		$(BUILD)/host/cluster_nav_view_test \
 		$(BUILD)/host/arrival_test \
 		$(BUILD)/host/decoder_test \
 		$(BUILD)/host/map_state_test $(BUILD)/host/opt_in_test $(BUILD)/host/atlas_scale_test $(BUILD)/host/sps_info_test \
@@ -213,7 +215,7 @@ CR_CORE = $(filter-out $(addprefix $(CR)/src/,main.cpp settings.cpp graph_ramses
 # Each of its sources compiles once, with its header dependencies.
 MF       = $(BUILD)/host/map_feed
 MF_FLAGS = $(CXXFLAGS) -Isrc -I$(KIT) -I$(CR)/include -I$(CR) -I$(CR)/src -isystem $(CR)/dcsm/third_party/vsomeip/interface
-MF_SRC   = test/map_feed_test.cpp src/map_feed.cpp src/map_feeds.cpp src/turn_card.cpp src/card_font.cpp src/card_font_data.cpp src/atlas_scale.cpp src/freeze_watch.cpp $(filter-out $(CR)/client/protocol.cpp,$(CR_CORE)) $(CR_SRC) \
+MF_SRC   = test/map_feed_test.cpp src/map_feed.cpp src/map_feeds.cpp src/turn_card.cpp src/card_font.cpp src/card_font_data.cpp src/card_pack.cpp src/atlas_scale.cpp src/freeze_watch.cpp $(filter-out $(CR)/client/protocol.cpp,$(CR_CORE)) $(CR_SRC) \
            $(CR)/src/log.cpp
 
 # objects of sources in this tree under <dir>/, of the shared renderer's under <dir>/cr/
@@ -270,21 +272,32 @@ $(BUILD)/host/guide_setting_test: test/guide_setting_test.cpp src/guide_setting.
 	mkdir -p $(@D)
 	$(CXX) $(CXXFLAGS) -Isrc -I$(CR)/src -o $@ test/guide_setting_test.cpp src/guide_setting.cpp $(CR)/src/log.cpp -lpthread
 
-CARD_SRC = src/turn_card.cpp src/card_font.cpp src/card_font_data.cpp
+CARD_SRC = src/turn_card.cpp src/card_font.cpp src/card_font_data.cpp src/card_pack.cpp
+# the road font's packs (card_pack.h) in this tree
+CARD_FONTS = -DWOC_FONTS='"$(abspath fonts)"'
 
-$(BUILD)/host/turn_card_test: test/turn_card_test.cpp $(CARD_SRC) src/turn_card.h src/card_font.h src/card_choice.h src/turn_card_setting.cpp src/turn_card_setting.h $(CR)/src/log.cpp
+$(BUILD)/host/turn_card_test: test/turn_card_test.cpp $(CARD_SRC) src/turn_card.h src/card_font.h src/card_pack.h src/card_choice.h src/turn_card_setting.cpp src/turn_card_setting.h $(CR)/src/log.cpp $(wildcard fonts/*.font)
 	mkdir -p $(@D)
-	$(CXX) $(CXXFLAGS) -Isrc -I$(CR)/src -o $@ test/turn_card_test.cpp $(CARD_SRC) src/turn_card_setting.cpp $(CR)/src/log.cpp -lpthread
+	$(CXX) $(CXXFLAGS) $(CARD_FONTS) -Isrc -I$(CR)/src -o $@ test/turn_card_test.cpp $(CARD_SRC) src/turn_card_setting.cpp $(CR)/src/log.cpp -lpthread
 
 # every kind of card as one picture (PAM) to look at, with or without an
 # arrival time: not a test
-$(BUILD)/host/turn_card_preview: tools/turn_card_preview.cpp $(CARD_SRC) src/turn_card.h src/card_font.h
+$(BUILD)/host/turn_card_preview: tools/turn_card_preview.cpp $(CARD_SRC) src/turn_card.h src/card_font.h src/card_pack.h $(CR)/src/log.cpp
 	mkdir -p $(@D)
-	$(CXX) $(CXXFLAGS) -Isrc -o $@ tools/turn_card_preview.cpp $(CARD_SRC)
+	$(CXX) $(CXXFLAGS) $(CARD_FONTS) -Isrc -I$(CR)/src -o $@ tools/turn_card_preview.cpp $(CARD_SRC) $(CR)/src/log.cpp -lpthread
 
-$(BUILD)/host/route_box_test: test/route_box_test.cpp src/route_box.cpp src/route_box.h src/guided_card.h src/turn_card.h
+$(BUILD)/host/route_box_test: test/route_box_test.cpp test/event_payload.h src/route_box.cpp src/route_box.h src/guided_card.h src/turn_card.h
 	mkdir -p $(@D)
 	$(CXX) $(CXXFLAGS) -Isrc -o $@ test/route_box_test.cpp src/route_box.cpp
+
+$(BUILD)/host/guidance_hook_test: test/guidance_hook_test.cpp test/event_payload.h src/guidance_hook.cpp src/guidance_hook.h src/route_box.cpp \
+		src/route_box.h src/turn_card.h
+	mkdir -p $(@D)
+	$(CXX) $(CXXFLAGS) -Isrc -o $@ test/guidance_hook_test.cpp src/guidance_hook.cpp src/route_box.cpp
+
+$(BUILD)/host/cluster_nav_view_test: test/cluster_nav_view_test.cpp src/cluster_nav_view.h
+	mkdir -p $(@D)
+	$(CXX) $(CXXFLAGS) -Isrc -o $@ test/cluster_nav_view_test.cpp
 
 $(BUILD)/host/arrival_test: test/arrival_test.cpp src/arrival.h
 	mkdir -p $(@D)
@@ -327,7 +340,7 @@ daemons-target:
 
 # The in-memory carplay patch (preload/wocpatch.c, PATCH.md "In memory"):
 # C, no C++ runtime, libc and libdl only; exports only the open functions its
-# redirects take.
+# redirects take and the two its guidance hooks take.
 PRELOAD_FLAGS = -std=gnu99 -Os -msse4.2 -mpopcnt -mtune=intel -Wall -Wextra -Werror -fPIC -fvisibility=hidden -D_FORTIFY_SOURCE=2 -ffunction-sections -fdata-sections -fno-asynchronous-unwind-tables
 PRELOAD_LINK = -shared -Wl,-z,now -Wl,-z,relro -Wl,--no-undefined -Wl,--gc-sections
 # dlsym (the redirects' next open functions) is in libdl on glibc 2.27
@@ -354,6 +367,12 @@ test-preload-in-docker: $(BUILD)/preload/libwocpatch.so $(BUILD)/preload/libwocp
 	gcc -std=gnu99 -O2 -fPIE -pie -Wl,--build-id -o $(BUILD)/preload/target preload/test/target.c
 	gcc -std=gnu99 -O2 -fPIC -shared -o $(BUILD)/preload/libthread.so preload/test/thread.c -lpthread
 	g++ -O2 -fPIE -pie -Wl,--build-id -o $(BUILD)/preload/ifstream preload/test/ifstream.cpp
+	gcc -std=gnu99 -O2 -fPIC -shared -o $(BUILD)/preload/libcinemo.so preload/test/cinemo.c -lstdc++
+	gcc -std=gnu99 -O2 -Wall -Werror -fPIE -pie -Wl,--build-id -o $(BUILD)/preload/guide preload/test/guide.c -ldl \
+		-L$(BUILD)/preload -lcinemo -lstdc++ -Wl,-rpath,'$$ORIGIN'
+	g++ -std=c++14 -O2 -fPIC -shared -isystem $(CR)/dcsm/third_party/vsomeip/interface -o $(BUILD)/preload/libvsomeip-standin.so preload/test/vsomeip.cpp
+	g++ -std=c++14 -O2 -Wall -Werror -fPIE -pie -Wl,--build-id -isystem $(CR)/dcsm/third_party/vsomeip/interface -o $(BUILD)/preload/someip \
+		preload/test/someip.cpp -L$(BUILD)/preload -lvsomeip-standin -Wl,-rpath,'$$ORIGIN'
 	sh preload/test/preload_test.sh $(abspath $(BUILD)/preload/libwocpatch.so) $(abspath $(BUILD)/preload/target) $(abspath $(BUILD)/preload/work)
 
 # A test build that aborts once it has applied: an armed start that crashes.

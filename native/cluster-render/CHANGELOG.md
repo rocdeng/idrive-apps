@@ -2,6 +2,16 @@
 
 ## Unreleased
 
+同步上游 0.9.3–0.9.4：修复 iDrive 7 主机重启后原厂导航加载失败导致仪表地图黑屏的问题；保留 RAMSES 控制台连接、资源请求与每分钟场景状态日志便于排查。
+
+## 0.9.4
+
+On iDrive 7, the cluster map no longer stays black after a head-unit restart: when BMW's navigation map fails to load into the map area, which makes the cluster hide that area, the map is mapped again and shows.
+
+## 0.9.3
+
+On iDrive 7, the log keeps RAMSES's own lines (the connections to the instrument cluster, the resources it asks for, warnings), up to 60 a minute naming our scenes and 60 others, and the scenes' states once a minute, so a map the cluster stops drawing while it still lists it as shown can be traced.
+
 ## 0.9.2
 
 With a moving map on both the cluster and the HUD, the HUD's frames go as packed blocks while the cluster waits for upload, a third of the bytes, so the cluster map no longer drops to half its frame rate and the HUD keeps its own. Otherwise a HUD video goes exact, alone past the cap too.

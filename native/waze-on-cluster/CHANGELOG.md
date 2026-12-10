@@ -2,8 +2,11 @@
 
 ## Unreleased
 
-## 0.15.9
 导航风格 1 改用单地平线布局：转向距离进度条下移与原车 HUD 车速上方白线平齐，左下角留空给原车车速显示，当前路名与 ETA 移至车速右侧同一行；同时去掉风格 1/3 主转向距离数字的描边加粗，上方转向、目标路名与车道区间距更舒展。
+
+同步上游至 waze-on-cluster 0.16.1 / cluster-render 0.9.4 / robertn_waze_cluster 0.7.1：仪表转向卡片新增中/日/韩等多语种字库（中文路名不再显示 ????）、支持从 CarPlay/Android Auto 手机原生引导读取转向（含安全防崩检查）并在仪表显示区屏蔽转向卡片时给出提示；cluster-render 0.9.4 修复 ID7 车机重启后仪表地图偶发黑屏并补齐 RAMSES 诊断日志。
+
+## 0.15.9
 
 CarLife 巡航模式从地图画面识别蓝色车道条，简洁 HUD 优先显示画面识别到的车道并补齐「左转+掉头」组合箭头；巡航状态车道箭头颜色提亮为纯白，提升前挡显示清晰度。
 
@@ -257,6 +260,33 @@ CarPlay 导航时，如果车机导航接口未提供当前路名，简洁 HUD �
 简洁 HUD 通过宝马导航的独立路名接口显示当前道路。车机未提供路名时继续显示转向和距离。
 
 ## 上游版本历史
+## 0.16.1
+
+Reading CarPlay's guidance for the turn card cannot crash CarPlay. On a
+CarPlay build where it does not find what it expects, CarPlay runs as it
+ships and the turn card shows the navigation's route box.
+
+## 0.16.0
+
+The turn card shows the phone's own next manoeuvre, from CarPlay's and
+Android Auto's guidance as carplay and aapd receive it, whatever the
+cluster's central display area is set to (Off and Assisted Driving View
+included). The patch in memory passes it on to the tool. While the
+navigation names no phone as guiding, or that phone's guidance doesn't
+come, the card falls back to the navigation's route box, and only then does
+the status line name the setting that keeps the card empty.
+
+## 0.15.3
+
+While the turn card is on, its map shows on the cluster and the navigation
+guides, the status line names the cluster setting that keeps the card
+without manoeuvres: the central display area set to Off or Assisted Driving
+View (`"turn_card_blocked":"off"` or `"assisted_driving_view"`).
+
+## 0.15.2
+
+The turn card writes road names in Korean, Japanese, Chinese (Simplified and Traditional), Hebrew, Arabic, Persian, Thai, Georgian and Armenian where it showed question marks: Arabic joined, Hebrew and Arabic right to left. Each script's letters are read from its own file the first time a road name needs them. Their fonts' licence (SIL Open Font License 1.1) is installed with the tool.
+
 ## 0.15.1
 
 With the map on both the cluster and the HUD, the moving HUD map goes as packed blocks while the upload to the cluster is short, so the cluster map keeps more of its frame rate: at 2500 KB/s about 7 frames a second instead of about 5, with the HUD at its 10. The HUD alone still goes exact.

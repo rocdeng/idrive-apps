@@ -238,7 +238,7 @@ function components(root = REPO, forPublish = false) {
     };
     fs.readdirSync(path.join(root, 'native')).sort().forEach((id) => {
         const dir = `native/${id}`;
-        tool(dir, id, [dir, `:(exclude,glob)${dir}/*.md`, `:(exclude)${dir}/test`]);
+        tool(dir, id, [dir, `:(exclude,glob)${dir}/*.md`, `:(exclude,glob)${dir}/**/test/**`]);
     });
     const texts = catalogTexts(out.map((c) => c.id), root);
     const selected = forPublish ? out.filter((c) => !UNPUBLISHED_COMPONENTS.has(c.id)) : out;
