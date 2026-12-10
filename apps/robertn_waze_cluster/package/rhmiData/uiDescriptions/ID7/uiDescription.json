@@ -329,7 +329,7 @@
             }
           ]
         },
-        "94": {
+        "1001": {
           "type": "button",
           "name": "wocHudValidation",
           "properties": {
@@ -419,7 +419,7 @@
             }
           ]
         },
-        "73": {
+        "1002": {
           "type": "button",
           "name": "wocHudFade",
           "properties": {
@@ -441,7 +441,7 @@
             }
           ]
         },
-        "95": {
+        "1003": {
           "type": "button",
           "name": "wocHudFont",
           "properties": {
@@ -463,7 +463,7 @@
             }
           ]
         },
-        "96": {
+        "1004": {
           "type": "button",
           "name": "wocHudStyle",
           "properties": {
@@ -929,7 +929,7 @@
             }
           ]
         },
-        "97": {
+        "1005": {
           "type": "label",
           "name": "wocHeadCarLife",
           "properties": {
@@ -951,7 +951,7 @@
             }
           ]
         },
-        "98": {
+        "1006": {
           "type": "label",
           "name": "wocCarLifeStatus",
           "properties": {
@@ -973,7 +973,7 @@
             }
           ]
         },
-        "99": {
+        "1007": {
           "type": "button",
           "name": "wocCarLifeEnable",
           "properties": {
@@ -995,7 +995,7 @@
             }
           ]
         },
-        "100": {
+        "1008": {
           "type": "button",
           "name": "wocCarLifeDisable",
           "properties": {

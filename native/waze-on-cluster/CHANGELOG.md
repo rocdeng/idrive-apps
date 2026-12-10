@@ -6,6 +6,8 @@
 
 同步上游至 waze-on-cluster 0.16.1 / cluster-render 0.9.4 / robertn_waze_cluster 0.7.1：仪表转向卡片新增中/日/韩等多语种字库（中文路名不再显示 ????）、支持从 CarPlay/Android Auto 手机原生引导读取转向（含安全防崩检查）并在仪表显示区屏蔽转向卡片时给出提示；cluster-render 0.9.4 修复 ID7 车机重启后仪表地图偶发黑屏并补齐 RAMSES 诊断日志。
 
+简洁 HUD 字库改回开源的 Source Han Sans SC Medium（SIL OFL 1.1，许可随包安装在 `LICENSE-OFL-1.1.txt`），不再使用原车的 `BMWTA-BDCN`；数字和西文的字形会和 0.15.9 不同。
+
 ## 0.15.9
 
 CarLife 巡航模式从地图画面识别蓝色车道条，简洁 HUD 优先显示画面识别到的车道并补齐「左转+掉头」组合箭头；巡航状态车道箭头颜色提亮为纯白，提升前挡显示清晰度。

@@ -331,11 +331,11 @@ function versionRepo() {
 
 test('fork release floors stay above the upstream line', () => {
     // 下限是上游已发布的最高版本（release/repo.json versionFloors）
-    assert.strictEqual(aboveVersionFloor('waze-on-cluster', '0.14.45'), '0.15.2');
-    assert.strictEqual(aboveVersionFloor('waze-on-cluster', '0.15.1'), '0.15.2');
-    assert.strictEqual(aboveVersionFloor('waze-on-cluster', '0.15.2'), '0.15.2');
-    assert.strictEqual(aboveVersionFloor('robertn_waze_cluster', '0.7.0'), '0.7.1');
-    assert.strictEqual(aboveVersionFloor('robertn_waze_cluster', '0.7.1'), '0.7.1');
+    assert.strictEqual(aboveVersionFloor('waze-on-cluster', '0.15.9'), '0.16.2');
+    assert.strictEqual(aboveVersionFloor('waze-on-cluster', '0.16.1'), '0.16.2');
+    assert.strictEqual(aboveVersionFloor('waze-on-cluster', '0.16.2'), '0.16.2');
+    assert.strictEqual(aboveVersionFloor('robertn_waze_cluster', '0.7.1'), '0.7.2');
+    assert.strictEqual(aboveVersionFloor('robertn_waze_cluster', '0.7.2'), '0.7.2');
 });
 
 test('versions: the next version, a patch or what a label asks for', () => {
