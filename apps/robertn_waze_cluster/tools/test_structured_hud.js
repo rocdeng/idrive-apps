@@ -1054,7 +1054,7 @@ async function main() {
         let lanePixels = 0, laneBottom = 0;
         for (let y = 0; y < splitY; y++) for (let x = 0; x < 800; x++) {
             const p = (y * 800 + x) * 4;
-            if (withLanes[p] === 182 && withLanes[p + 1] === 190 && withLanes[p + 2] === 202) { lanePixels++; laneBottom = Math.max(laneBottom, y); }
+            if (withLanes[p] === 255 && withLanes[p + 1] === 255 && withLanes[p + 2] === 255 && withLanes[p + 3] === 255) { lanePixels++; laneBottom = Math.max(laneBottom, y); }
         }
         assert(lanePixels > 50, '巡航上层画出独立车道箭头');
         let roadTop = 480;
