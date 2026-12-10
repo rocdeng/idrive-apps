@@ -494,12 +494,12 @@ async function main() {
         assert.deepStrictEqual(renderer.render(laneView, laneFont, null, 100, other), pixels, '风格 ' + other + ' 按风格 1 绘制');
     }
     const at = (x, y) => Array.from(pixels.slice((y * 800 + x) * 4, (y * 800 + x) * 4 + 4));
-    assert(at(400, 287)[3] > 0, '实线保持连续');
-    assert(at(330, 258)[3] > 0, '推荐车道也按数据画虚线');
-    assert.strictEqual(at(330, 264)[3], 0, '虚线分段间留空');
-    assert.strictEqual(at(470, 290)[3], 0, '未知边界不画线');
-    assert.deepStrictEqual(at(278, 327), [61, 220, 151, 255], '推荐车道显示绿色底线');
-    assert.strictEqual(at(261, 259)[3], 0, '推荐车道保持透明底');
+    assert(at(400, 315)[3] > 0, '实线保持连续');
+    assert(at(330, 285)[3] > 0, '推荐车道也按数据画虚线');
+    assert.strictEqual(at(330, 291)[3], 0, '虚线分段间留空');
+    assert.strictEqual(at(470, 315)[3], 0, '未知边界不画线');
+    assert.deepStrictEqual(at(278, 358), [61, 220, 151, 255], '推荐车道显示绿色底线');
+    assert.strictEqual(at(261, 286)[3], 0, '推荐车道保持透明底');
     assert.strictEqual(nav.snapshot({ lanes: [{ directions: [] }, lanes[2]] }).lanes.length, 2, '无箭头车道保留边界位置');
     console.log('通过：风格 1 推荐绿线、透明底、实际虚实边界与未知边界隐藏，非法风格编号按风格 1');
     testArrowLighting();
@@ -757,7 +757,7 @@ async function main() {
         description: { text: '前方左转' }, distanceToDestination: 3079 } }] }] };
     engine.handleNav(nav.fromBmw(halfReply));
     await until(() => !engine.navBusy && publications.length === 2);
-    const barPx = Array.from(publications[1].frame.slice((345 * 800 + 200) * 4, (345 * 800 + 200) * 4 + 4));
+    const barPx = Array.from(publications[1].frame.slice((416 * 800 + 370) * 4, (416 * 800 + 370) * 4 + 4));
     assert(barPx[0] >= 250 && barPx[1] >= 250 && barPx[2] >= 250 && barPx[3] === 255, '同路口距离递减时进度条应推进显示白色填充');
     engine.handleNav(nav.fromBmw(reply));
     await until(() => !engine.navBusy && publications.length === 3);
@@ -1441,9 +1441,21 @@ async function main() {
         assert.strictEqual(state.state, 'navigating');
         assert.strictEqual(state.direction, direction);
     }
-    const maxFontFrame = renderer.render(laneState, laneFont, null, 150, 1);
-    for (let i = 417 * 800 * 4 + 3; i < maxFontFrame.length; i += 4) {
-        assert.strictEqual(maxFontFrame[i], 0, '最大字号 ETA 留在 453×200 安全区内');
+    const maxFontFrame = renderer.render(Object.assign({}, laneState, { currentRoad: '深南大道辅路' }), laneFont, null, 150, 1);
+    for (let y = 476; y < 480; y++) {
+        for (let x = 0; x < 800; x++) {
+            assert.strictEqual(maxFontFrame[(y * 800 + x) * 4 + 3], 0, '风格 1 最大字号底栏不超出 800×480 画布下缘');
+        }
+    }
+    const speedZoneX = Math.floor(safePx(140)), speedZoneY = Math.floor((192 + 36) * 480 / 272);
+    for (let y = speedZoneY; y < 480; y++) {
+        for (let x = 0; x < speedZoneX; x++) {
+            assert.strictEqual(maxFontFrame[(y * 800 + x) * 4 + 3], 0, '风格 1 左下原车车速区保持完全透明');
+        }
+    }
+    const maxFontStyle2 = renderer.render(laneState, laneFont, null, 150, 2);
+    for (let i = 417 * 800 * 4 + 3; i < maxFontStyle2.length; i += 4) {
+        assert.strictEqual(maxFontStyle2[i], 0, '风格 2 最大字号 ETA 留在 453×200 安全区内');
     }
     const availEvents = [];
     const nativeReader = new someip.NativeGuidanceReader({
