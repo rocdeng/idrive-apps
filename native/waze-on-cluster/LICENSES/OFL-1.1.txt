@@ -1,9 +1,7 @@
 The turn card's packs of the road font's other scripts (fonts/card-*.font)
-and the simple HUD's glyphs (hud/hud_font_data.js, from Source Han Sans SC
-Medium) are glyph pictures drawn from these fonts, and are under this license:
+are glyph pictures drawn from these fonts, and are under this license:
 
 Noto Sans CJK: Copyright 2014-2021 Adobe (http://www.adobe.com/).
-Source Han Sans: Copyright 2014-2021 Adobe (http://www.adobe.com/), with Reserved Font Name 'Source'.
 Noto Sans Hebrew: Copyright 2024 The Noto Project Authors (https://github.com/notofonts/hebrew)
 Noto Sans Arabic: Copyright 2022 The Noto Project Authors (https://github.com/notofonts/arabic)
 Noto Sans Thai: Copyright 2022 The Noto Project Authors (https://github.com/notofonts/thai)
