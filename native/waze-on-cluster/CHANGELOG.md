@@ -2,6 +2,8 @@
 
 ## Unreleased
 
+## 0.16.3
+
 简洁 HUD 字库改回原车 `BMWTA-BDCN`（数字/西文）加 `NotoSansCJKsc-Regular`（中文），和 0.15.9 一致。
 
 ## 0.16.2
