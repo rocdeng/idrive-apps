@@ -274,16 +274,14 @@
             }
         }
     }
-    function drawTrafficLamp(s, cx, cy, w, h, ringColor, fillAlpha) {
-        var rx = w / 2, ry = h / 2, inner = 0.76;
-        for (var y = Math.floor(cy - ry); y < Math.ceil(cy + ry); y++) {
-            for (var x = Math.floor(cx - rx); x < Math.ceil(cx + rx); x++) {
+    function drawTrafficLamp(s, cx, cy, w, h, lampColor) {
+        var rx = w / 2, ry = h / 2;
+        for (var y = Math.floor(cy - ry - 1); y < Math.ceil(cy + ry + 1); y++) {
+            for (var x = Math.floor(cx - rx - 1); x < Math.ceil(cx + rx + 1); x++) {
                 var r = Math.hypot((x + 0.5 - cx) / rx, (y + 0.5 - cy) / ry);
                 if (r >= 1.08) continue;
                 var outerCov = Math.max(0, Math.min(1, (1 - r) * 8));
-                var ringMix = Math.max(0, Math.min(1, (r - inner) * 10));
-                var alpha = outerCov * (fillAlpha + (1 - fillAlpha) * ringMix);
-                if (alpha > 0) s.pixel(x, y, ringColor, alpha);
+                if (outerCov > 0) s.pixel(x, y, lampColor, outerCov);
             }
         }
     }
@@ -301,12 +299,11 @@
         });
         s.shape([pts], color);
     }
-    // 统一红绿灯图标：彩色圆环 + 环内同色方向箭头；无方向时环内画实心亮点，
-    // 避免只有半透明填充在 HUD 上显得发暗。
+    // 统一红绿灯图标：高饱和实心彩灯盘 + 纯白粗箭头（无方向时画纯白中心圆点），提升白天前挡 HUD 亮度。
     function drawTrafficIcon(s, cx, cy, d, dir, color) {
-        drawTrafficLamp(s, cx, cy, safeW(d), safeH(d), color, 0.14);
-        if (dir) drawTrafficArrow(s, cx, cy, safeW(d * 0.64), safeH(d * 0.64), dir, color);
-        else drawGlowDot(s, cx, cy, safeW(d * 0.5), safeH(d * 0.5), color);
+        drawTrafficLamp(s, cx, cy, safeW(d), safeH(d), color);
+        if (dir) drawTrafficArrow(s, cx, cy, safeW(d * 0.62), safeH(d * 0.62), dir, WHITE);
+        else drawGlowDot(s, cx, cy, safeW(d * 0.42), safeH(d * 0.42), WHITE);
     }
     // 导航模式遇到多灯时，按当前转向优先匹配同向灯；无匹配时回退首个主灯。
     function pickNavTrafficLight(state) {
@@ -422,7 +419,66 @@
             laneArrows(s, lane, state, x + (cell - aw) / 2, cy - ah / 2, aw, ah, D_GREEN, WHITE, [0, 0, 0]);
         });
     }
+    // 风格 1 巡航：与风格 1 导航像素级对齐（限速、红绿灯、车道、底部白线、当前路名同坐标，切模式零跳动）。
+    function renderCruiseStyle1(s, state, fs) {
+        fs = Math.min(fs, 1);
+        // 1. 左翼限速/电子眼（与导航同坐标 cx=34, cy=44, d=44）
+        if (hasLimitSign(state)) {
+            drawLimitSigns(s, state, 34, 44, 44, function(cx, cy, d, label) { drawSpeedSignD(s, cx, cy, d, label); });
+        }
+        // 2. 右翼红绿灯（最多 3 组，1–2 组时与导航同尺寸 36px 实心彩灯 + 32pt 纯白加粗倒计时）
+        var lights = state.trafficLights && state.trafficLights.length ? state.trafficLights.slice(0, 3) :
+            (state.trafficLight ? [state.trafficLight] : []);
+        var colors = { red: [255, 76, 72], green: [64, 240, 152], yellow: [255, 198, 45] };
+        var curRight = 442;
+        for (var li = lights.length - 1; li >= 0; li--) {
+            var light = lights[li];
+            var lc = colors[light.color] || colors.yellow;
+            var compact = lights.length > 2;
+            var iconD = compact ? 30 : 36;
+            var gap = compact ? 5 : 6;
+            var lt = light.seconds !== null ? String(light.seconds) : (light.text || '注意');
+            var lsz = safeFont(light.seconds !== null ? (compact ? 25 : 32) : (compact ? 14 : 16));
+            var tx = safeX(curRight) - s.measure(lt, lsz);
+            s.text(lt, tx, centeredTextY(s, lt, 44, lsz), lsz, WHITE, 0, light.seconds !== null);
+            drawTrafficIcon(s, tx - safeW(iconD / 2 + gap), safeY(44), iconD, light.direction, lc);
+            curRight = (tx - safeX(0)) / SAFE_SCALE_X - (iconD + gap);
+            if (li > 0) {
+                s.rect(safeX(curRight - 7), safeY(44 - 12), safeW(1.5), safeH(24), 0, [110, 118, 128], 0.85);
+                curRight -= 16;
+            }
+        }
+        // 3. 中部全宽车道（与导航同坐标 top=124, h=40, cell=min(40, 390/n)）
+        var lanes = state.lanes || [];
+        if (lanes.length) {
+            var n = lanes.length;
+            var cell = Math.min(40, 390 / n);
+            var x0 = (453 - cell * n) / 2;
+            var top = 124;
+            lanes.forEach(function(lane, i) {
+                var cx = x0 + i * cell;
+                if (i && lane.leftBoundary === 'solid') s.rect(safeX(cx - 0.8), safeY(top), safeW(1.6), safeH(40), 0, [170, 178, 188], 1);
+                if (i && lane.leftBoundary === 'dashed') {
+                    for (var dy = top; dy < top + 40; dy += 6) {
+                        s.rect(safeX(cx - 0.8), safeY(dy), safeW(1.6), safeH(Math.min(3.5, top + 40 - dy)), 0, [88, 95, 106], 1);
+                    }
+                }
+                var ah = 34, aw = Math.min(cell - 8, ah * 44 / 62);
+                laneArrows(s, lane, state, cx + (cell - aw) / 2, top + 20 - ah / 2, aw, ah, D_GREEN, WHITE, [0, 0, 0]);
+            });
+        }
+        // 4. 单地平线底栏：纯白基准线与导航进度条、原车车速上方白线平齐，左下角留空给原车车速
+        var barX = 144, barW = 441 - barX, barY = 204, barH = 3, rowMid = 223;
+        s.rect(safeX(barX), safeY(barY), safeW(barW), safeH(barH), safeH(barH / 2), WHITE, 1);
+        if (state.currentRoad) {
+            var crSz = safeFont(19 * fs);
+            var cr = s.fitText(state.currentRoad, crSz, safeW(barW));
+            s.text(cr, safeX(barX), centeredTextY(s, cr, rowMid, crSz), crSz, WHITE);
+        }
+        return s.pixels;
+    }
     function renderCruise(s, state, fs, style) {
+        if (style === 1) return renderCruiseStyle1(s, state, fs);
         drawCruiseStatusRow(s, state, fs, style);
         return s.pixels;
     }
@@ -441,14 +497,14 @@
         var light = pickNavTrafficLight(state);
         var lightLeft = 445;
         if (light) {
-            var lightColors = { red: [255, 82, 72], green: [61, 220, 151], yellow: [255, 198, 45] };
+            var lightColors = { red: [255, 76, 72], green: [64, 240, 152], yellow: [255, 198, 45] };
             var lc = lightColors[light.color] || lightColors.yellow;
             var lt = light.seconds !== null ? String(light.seconds) : (light.text || '注意');
-            var lsz = safeFont(light.seconds !== null ? 27 : 16);
+            var lsz = safeFont(light.seconds !== null ? 32 : 16);
             var tx = safeX(442) - s.measure(lt, lsz);
-            drawTrafficIcon(s, tx - safeW(21), safeY(44), 30, light.direction, lc);
-            text(lt, tx, centeredTextY(s, lt, 44, lsz), lsz, lc, 0, light.seconds !== null);
-            lightLeft = (tx - safeX(0)) / SAFE_SCALE_X - 38;
+            drawTrafficIcon(s, tx - safeW(24), safeY(44), 36, light.direction, lc);
+            text(lt, tx, centeredTextY(s, lt, 44, lsz), lsz, WHITE, 0, light.seconds !== null);
+            lightLeft = (tx - safeX(0)) / SAFE_SCALE_X - 42;
         }
 
         // 2. 中轴焦点：转向大箭头 + 大号距离，对称居中且避让左右两翼
@@ -515,13 +571,13 @@
         }
 
         // 5. 单地平线底栏：进度条下移与原车车速上方白线平齐，左下角留空给原车车速，路名与 ETA 紧接在车速右侧
-        var barX = 144, barW = 441 - barX, barY = 198, rowMid = 219;
-        rect(safeX(barX), safeY(barY), safeW(barW), safeH(3.5), safeH(1.75), [102, 112, 124]);
+        var barX = 144, barW = 441 - barX, barY = 204, barH = 3, rowMid = 223;
+        rect(safeX(barX), safeY(barY), safeW(barW), safeH(barH), safeH(barH / 2), [102, 112, 124]);
         if (state.initialDistanceM > 0 && state.distanceM !== null) {
             var p = 1 - Math.min(1, state.distanceM / state.initialDistanceM);
             if (p > 0) {
-                rect(safeX(barX), safeY(barY), safeW(barW * p), safeH(3.5), safeH(1.75), WHITE);
-                drawGlowDot(s, safeX(barX + barW * p), safeY(barY + 1.75), safeW(8), safeH(8), WHITE);
+                rect(safeX(barX), safeY(barY), safeW(barW * p), safeH(barH), safeH(barH / 2), WHITE);
+                drawGlowDot(s, safeX(barX + barW * p), safeY(barY + barH / 2), safeW(7.5), safeH(7.5), WHITE);
             }
         }
         var etaLine = formatEtaCompact(state), etaSz = safeFont(19 * fs), etaW = 0;

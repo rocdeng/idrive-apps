@@ -757,7 +757,7 @@ async function main() {
         description: { text: '前方左转' }, distanceToDestination: 3079 } }] }] };
     engine.handleNav(nav.fromBmw(halfReply));
     await until(() => !engine.navBusy && publications.length === 2);
-    const barPx = Array.from(publications[1].frame.slice((416 * 800 + 370) * 4, (416 * 800 + 370) * 4 + 4));
+    const barPx = Array.from(publications[1].frame.slice((426 * 800 + 370) * 4, (426 * 800 + 370) * 4 + 4));
     assert(barPx[0] >= 250 && barPx[1] >= 250 && barPx[2] >= 250 && barPx[3] === 255, '同路口距离递减时进度条应推进显示白色填充');
     engine.handleNav(nav.fromBmw(reply));
     await until(() => !engine.navBusy && publications.length === 3);
@@ -1205,6 +1205,35 @@ async function main() {
         }
         assert(badgeRight >= 0 && badgeRight < roadLeft && roadLeft < 800, '风格 ' + style + ' 巡航小牌给路名留足空间');
         assert(distanceBottom > 0 && distanceBottom < Math.floor((166 - 22 + 36) * 480 / 272), '巡航时距离写在底栏限速牌上方');
+    }
+    // 风格 1 巡航：与风格 1 导航共用单地平线白线、左下原车车速区透明、限速/红绿灯/车道同坐标。
+    {
+        const s1Cruise = renderer.render({
+            state: 'cruising',
+            currentRoad: '深南大道',
+            speedLimitKmh: 60,
+            trafficLights: [
+                { color: 'red', direction: 'left', seconds: 24 },
+                { color: 'green', direction: 'straight', seconds: 18 }
+            ],
+            lanes: [
+                { directions: ['left'], recommended: false },
+                { directions: ['straight'], recommended: false, leftBoundary: 'dashed' }
+            ]
+        }, laneFont, null, 100, 1);
+        const linePx = Array.from(s1Cruise.slice((426 * 800 + 370) * 4, (426 * 800 + 370) * 4 + 4));
+        assert.deepStrictEqual(linePx, [255, 255, 255, 255], '风格 1 巡航底部基准线应为纯白且与导航进度条平齐');
+        const speedZoneX = Math.floor(safePx(140)), speedZoneY = Math.floor((192 + 36) * 480 / 272);
+        for (let y = speedZoneY; y < 480; y++) {
+            for (let x = 0; x < speedZoneX; x++) {
+                assert.strictEqual(s1Cruise[(y * 800 + x) * 4 + 3], 0, '风格 1 巡航左下原车车速区保持完全透明');
+            }
+        }
+        for (let y = 476; y < 480; y++) {
+            for (let x = 0; x < 800; x++) {
+                assert.strictEqual(s1Cruise[(y * 800 + x) * 4 + 3], 0, '风格 1 巡航底栏不超出 800×480 画布下缘');
+            }
+        }
     }
     console.log('通过：巡航提示、原厂路名、导航优先和断流清屏，巡航车道取自车机并画在路名和红绿灯之间，电子眼限速牌闪烁和距离');
 
