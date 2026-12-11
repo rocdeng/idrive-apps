@@ -757,7 +757,7 @@ async function main() {
         description: { text: '前方左转' }, distanceToDestination: 3079 } }] }] };
     engine.handleNav(nav.fromBmw(halfReply));
     await until(() => !engine.navBusy && publications.length === 2);
-    const barPx = Array.from(publications[1].frame.slice((426 * 800 + 370) * 4, (426 * 800 + 370) * 4 + 4));
+    const barPx = Array.from(publications[1].frame.slice((422 * 800 + 370) * 4, (422 * 800 + 370) * 4 + 4));
     assert(barPx[0] >= 250 && barPx[1] >= 250 && barPx[2] >= 250 && barPx[3] === 255, '同路口距离递减时进度条应推进显示白色填充');
     engine.handleNav(nav.fromBmw(reply));
     await until(() => !engine.navBusy && publications.length === 3);
@@ -1221,7 +1221,7 @@ async function main() {
                 { directions: ['straight'], recommended: false, leftBoundary: 'dashed' }
             ]
         }, laneFont, null, 100, 1);
-        const linePx = Array.from(s1Cruise.slice((426 * 800 + 370) * 4, (426 * 800 + 370) * 4 + 4));
+        const linePx = Array.from(s1Cruise.slice((422 * 800 + 370) * 4, (422 * 800 + 370) * 4 + 4));
         assert.deepStrictEqual(linePx, [255, 255, 255, 255], '风格 1 巡航底部基准线应为纯白且与导航进度条平齐');
         const speedZoneX = Math.floor(safePx(140)), speedZoneY = Math.floor((192 + 36) * 480 / 272);
         for (let y = speedZoneY; y < 480; y++) {

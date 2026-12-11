@@ -468,7 +468,7 @@
             });
         }
         // 4. 单地平线底栏：纯白基准线与导航进度条、原车车速上方白线平齐，左下角留空给原车车速
-        var barX = 144, barW = 441 - barX, barY = 204, barH = 3, rowMid = 223;
+        var barX = 144, barW = 441 - barX, barY = 202, barH = 3, rowMid = 221;
         s.rect(safeX(barX), safeY(barY), safeW(barW), safeH(barH), safeH(barH / 2), WHITE, 1);
         if (state.currentRoad) {
             var crSz = safeFont(19 * fs);
@@ -571,7 +571,7 @@
         }
 
         // 5. 单地平线底栏：进度条下移与原车车速上方白线平齐，左下角留空给原车车速，路名与 ETA 紧接在车速右侧
-        var barX = 144, barW = 441 - barX, barY = 204, barH = 3, rowMid = 223;
+        var barX = 144, barW = 441 - barX, barY = 202, barH = 3, rowMid = 221;
         rect(safeX(barX), safeY(barY), safeW(barW), safeH(barH), safeH(barH / 2), [102, 112, 124]);
         if (state.initialDistanceM > 0 && state.distanceM !== null) {
             var p = 1 - Math.min(1, state.distanceM / state.initialDistanceM);
