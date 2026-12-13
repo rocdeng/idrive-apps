@@ -431,6 +431,8 @@ function recognizeBaiduCruiseLanes(pixels, width, height, channels) {
             if (!valid) continue;
             if (maxBot - minBot > Math.max(4, Math.ceil(height * 0.012))) continue;
             if (maxTop - minTop > Math.max(8, Math.ceil(height * 0.022))) continue;
+            // 巡航车道条位于深色半透明底卡内，顶边不会贴着画面上边缘；排除 1:1 裁切顶部露出的测速环蓝色弧线。
+            if (minTop < 6) continue;
 
             // 5. 校验上下深色半透明底卡，并用全分辨率亮度通道微调各块顶/底边界（消除 4:2:0 色度半采样偏移）
             var rx0 = Math.max(0, group[0].x0 - 8);

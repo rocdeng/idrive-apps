@@ -355,6 +355,27 @@ async function testCarlifeLanes() {
     const blank = new Uint8Array(W * H * 1.5);
     blank.fill(128, W * H);
     assert.deepStrictEqual(recognizeBaiduLanes(blank, W, H, 0), [], '没有车道卡片时为空');
+    // 回归：巡航模式顶部贴边（y=0）露出的蓝色测速环弧线不能误判为巡航车道；带深色顶边距的蓝色巡航箭头正常识别。
+    const cruiseBlueFrame = (topY) => {
+        const f = new Uint8Array(W * H * 1.5);
+        f.fill(30, 0, W * H);
+        f.fill(128, W * H);
+        const setBlue = (x, y) => {
+            f[y * W + x] = 150;
+            const uv = W * H + (y >> 1) * W + (x >> 1);
+            f[uv] = 195;
+            f[uv + (W >> 1)] = 95;
+        };
+        for (const cx of [140, 180]) {
+            for (let y = topY; y < topY + 34; y++) {
+                const d = y - topY, half = d < 10 ? Math.min(7, (d + 2) >> 1) : 3;
+                for (let x = cx - half; x <= cx + half; x++) setBlue(x, y);
+            }
+        }
+        return f;
+    };
+    assert.deepStrictEqual(recognizeBaiduLanes(cruiseBlueFrame(0), W, H, 0), [], '贴着画面上边缘的蓝色弧线不误判为巡航车道');
+    assert.deepStrictEqual(recognizeBaiduLanes(cruiseBlueFrame(16), W, H, 0).map((l) => l.directions), [['straight'], ['straight']], '带深色顶边距的巡航蓝色车道正常识别');
 
     const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'woc-lanes-'));
     const file = path.join(dir, 'hud-frame.yuv');

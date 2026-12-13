@@ -779,27 +779,63 @@
             else drawSpeedSignWhite(s, safeX(cx), safeY(cy), safeW(d), safeH(d), text);
         };
     }
-    // camera-badge.svg 的圆牌和相机轮廓，用 HUD 自有的抗锯齿绘制。
+    // 百度地图风格电子眼图标：红圈白底 + 黑色斜向枪机监控摄像头（带左上小白点、右侧镜头罩与左下支架）。
     function drawCameraBadge(s, cx, cy, d) {
         var red = [229, 40, 45], black = [17, 17, 17];
-        var left = cx - d / 2, top = cy - d / 2;
-        function rect(x, y, w, h, r, color) {
-            s.rect(safeX(left + x * d), safeY(top + y * d), safeW(w * d), safeH(h * d), safeH(r * d), color, 1);
+        var rx = safeW(d / 2), ry = safeH(d / 2), x0 = safeX(cx), y0 = safeY(cy), inner = 0.80;
+        var rad = Math.min(rx, ry);
+        for (var y = Math.floor(y0 - ry - 1); y < Math.ceil(y0 + ry + 1); y++) {
+            for (var x = Math.floor(x0 - rx - 1); x < Math.ceil(x0 + rx + 1); x++) {
+                var r = Math.hypot((x + 0.5 - x0) / rx, (y + 0.5 - y0) / ry);
+                var outer = Math.max(0, Math.min(1, (1 - r) * rad + 0.5));
+                if (!outer) continue;
+                var inRing = Math.max(0, Math.min(1, (r - inner) * rad + 0.5));
+                s.pixel(x, y, WHITE, outer * (1 - inRing));
+                if (inRing > 0) s.pixel(x, y, red, outer * inRing);
+            }
         }
-        function circle(x, y, r, color) { rect(x - r, y - r, 2 * r, 2 * r, r, color); }
-        circle(0.5, 0.5, 0.5, red);
-        circle(0.5, 0.5, 207 / 512, WHITE);
-        // SVG 内部使用 64×64 的相机视图，向内留 17% 边距。
-        function body(x, y, w, h, r, color) {
-            rect(0.17 + x * 0.0103125, 0.17 + (y - 1) * 0.0103125,
-                w * 0.0103125, h * 0.0103125, r * 0.0103125, color);
+        var ang = 28 * Math.PI / 180, ca = Math.cos(ang), sa = Math.sin(ang);
+        var bcx = cx + 0.015 * d, bcy = cy - 0.025 * d;
+        var sc = 1.22;
+        function pt(lx, ly) {
+            return [safeX(bcx + (lx * ca - ly * sa) * d * sc), safeY(bcy + (lx * sa + ly * ca) * d * sc)];
         }
-        body(22, 16, 20, 12, 2, black);
-        body(10, 22, 44, 28, 6, black);
-        body(22, 26, 20, 20, 10, WHITE);
-        body(25.5, 29.5, 13, 13, 6.5, black);
-        body(29.2, 32.4, 4.4, 4.4, 2.2, WHITE);
-        body(44, 26, 5, 3, 0, WHITE);
+        function roundRect(x1, y1, x2, y2, cr) {
+            var pts = [], corners = [
+                [x2 - cr, y1 + cr, -Math.PI / 2, 0],
+                [x2 - cr, y2 - cr, 0, Math.PI / 2],
+                [x1 + cr, y2 - cr, Math.PI / 2, Math.PI],
+                [x1 + cr, y1 + cr, Math.PI, 3 * Math.PI / 2]
+            ];
+            for (var c = 0; c < 4; c++) {
+                var cc = corners[c];
+                for (var i = 0; i <= 4; i++) {
+                    var a = cc[2] + (cc[3] - cc[2]) * i / 4;
+                    pts.push(pt(cc[0] + cr * Math.cos(a), cc[1] + cr * Math.sin(a)));
+                }
+            }
+            return pts;
+        }
+        // 主机身
+        s.shape([roundRect(-0.215, -0.105, 0.145, 0.105, 0.038)], black);
+        // 右侧阶梯镜头罩（与机身留窄白缝）
+        s.shape([roundRect(0.172, -0.078, 0.235, 0.078, 0.018)], black);
+        // 左下斜向安装支架
+        s.shape([[
+            pt(-0.085, 0.095),
+            pt(0.01, 0.095),
+            [safeX(cx - 0.10 * d), safeY(cy + 0.24 * d)],
+            [safeX(cx - 0.25 * d), safeY(cy + 0.24 * d)],
+            [safeX(cx - 0.25 * d), safeY(cy + 0.18 * d)],
+            [safeX(cx - 0.135 * d), safeY(cy + 0.18 * d)]
+        ]], black);
+        // 左上角白色指示点
+        var dot = [];
+        for (var k = 0; k < 16; k++) {
+            var ka = k * Math.PI / 8;
+            dot.push(pt(-0.145 + 0.031 * Math.cos(ka), -0.038 + 0.031 * Math.sin(ka)));
+        }
+        s.shape([dot], WHITE);
     }
     function drawSpeedSignWhite(s, cx, cy, w, h, limitStr) {
         var rx = w / 2, ry = h / 2, inner = 0.77;
