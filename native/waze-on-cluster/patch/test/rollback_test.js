@@ -141,9 +141,9 @@ var READS_V2 = '0.14.18';
 var PLANS_MAP_ALONE = '0.15.0';
 /* The first release whose plan also gives the cluster display a max FPS of
  * 30 (Edit 7, PLAN_PATCH). Upstream gave it in 0.16.2; this repository's
- * 0.16.2-0.16.6 were cut from upstream 0.16.1 before this sync, so 0.16.7
+ * 0.16.2-0.16.7 were cut from upstream 0.16.1 before this sync, so 0.16.8
  * is the first fork release with it. */
-var PLANS_MAX_FPS = '0.16.7';
+var PLANS_MAX_FPS = '0.16.8';
 /* The first release that reads a v 3 record (inmem.js readRecord), whose
  * preload library applies the plan's redirect (preload/wocpatch.c). */
 var READS_V3 = '0.14.20';
