@@ -2,6 +2,8 @@
 
 ## Unreleased
 
+## 0.16.8
+
 同步上游至 waze-on-cluster 0.16.6 / cluster-render 0.9.7：仪表地图移动时仅发送变化块并在带宽紧张时分阶段恢复清晰度，CarPlay/Android Auto 仪表地图默认限帧 30 fps 并跳过多余转换与过时帧；新增纯内存逐秒采样日志（`samples.log`）与音频卡顿 DLT 诊断（无线会话期间临时拉高 Cinemo 日志级别）；iDrive 7 保留 Android Auto TCP 接收缓冲自动调优、并行化关机服务检查，并修复安全带警告后原厂转向框不再隐藏的问题。
 
 ## 0.16.7
