@@ -89,7 +89,8 @@ mark() {
 
 mark carplay.service shutdown &
 carplay=$!
+mark carlife.service shutdown-carlife sigkill &
+carlife=$!
 mark aapd.service shutdown-aapd sigkill
-mark carlife.service shutdown-carlife sigkill
-wait "$carplay"
+wait "$carplay" "$carlife"
 exit 0
