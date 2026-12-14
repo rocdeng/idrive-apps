@@ -1152,10 +1152,10 @@ async function main() {
         assert.strictEqual(camEngine.lastNav, lastNavAt, '刷新图像提示不能延长导航数据的有效期');
         camEngine.stop();
     }
-    // 风格 1 的限速牌和风格 2、3 一样是红圈白底：左翼牌圆心（34, 50）左边 13 单位是白色牌面。
+    // 风格 1 的限速牌和风格 2、3 一样是红圈白底：左下牌圆心（34, 166）左边 13 单位是白色牌面。
     {
         const frame = renderer.render({ state: 'navigating', direction: 'straight', distanceM: 735, speedLimitKmh: 40 }, laneFont, null, 100, 1);
-        const p = (Math.floor((50 + 36) * 480 / 272) * 800 + Math.floor((34 - 13 + 0.5) * 800 / 454)) * 4;
+        const p = (Math.floor((166 + 36) * 480 / 272) * 800 + Math.floor((34 - 13 + 0.5) * 800 / 454)) * 4;
         assert.deepStrictEqual(Array.from(frame.slice(p, p + 4)), [255, 255, 255, 255], '风格 1 限速牌是白底');
         const big = renderer.render({ state: 'navigating', direction: 'left', distanceM: 120, nextRoad: '前湾二路', currentRoad: '情侣北路', lanes }, laneFont, null, 150, 1);
         const std = renderer.render({ state: 'navigating', direction: 'left', distanceM: 120, nextRoad: '前湾二路', currentRoad: '情侣北路', lanes }, laneFont, null, 100, 1);
@@ -1257,6 +1257,42 @@ async function main() {
             for (let x = 0; x < 800; x++) {
                 assert.strictEqual(s1Cruise[(y * 800 + x) * 4 + 3], 0, '风格 1 巡航底栏不超出 800×480 画布下缘');
             }
+        }
+        // 风格 1 红绿灯位于左上原限速牌位，限速牌下移至速度表横线上方且与红绿灯左对齐，导航与巡航同坐标。
+        const s1SpeedCruise = renderer.render({ state: 'cruising', speedLimitKmh: 60 }, laneFont, null, 100, 1);
+        const s1SpeedNav = renderer.render({ state: 'navigating', speedLimitKmh: 60 }, laneFont, null, 100, 1);
+        const s1LightCruise = renderer.render({ state: 'cruising', trafficLight: { color: 'red', direction: 'left', seconds: 24 } }, laneFont, null, 100, 1);
+        const s1LightNav = renderer.render({ state: 'navigating', trafficLight: { color: 'red', direction: 'left', seconds: 24 } }, laneFont, null, 100, 1);
+        const speedBox = bounds(s1SpeedNav, 0, 240);
+        const lightBox = bounds(s1LightNav, 0, 240);
+        assert.deepStrictEqual(bounds(s1LightCruise, 0, 240), lightBox, '风格 1 导航与巡航红绿灯像素级对齐');
+        assert.deepStrictEqual(bounds(s1SpeedCruise, 0, 240), speedBox, '风格 1 导航与巡航限速牌像素级对齐');
+        for (let y = lightBox.top; y <= lightBox.bottom; y++) {
+            const rowStart = (y * 800 + lightBox.minX) * 4, rowEnd = (y * 800 + lightBox.maxX + 1) * 4;
+            assert(Buffer.from(s1LightCruise.subarray(rowStart, rowEnd)).equals(Buffer.from(s1LightNav.subarray(rowStart, rowEnd))),
+                '风格 1 导航与巡航红绿灯区域像素完全一致');
+        }
+        assert(Math.abs(lightBox.minX - speedBox.minX) <= 2, '风格 1 红绿灯与左下限速牌左对齐');
+        assert(speedBox.top > lightBox.bottom && speedBox.bottom < speedZoneY, '风格 1 限速牌位于红绿灯下方、原车速度表横线上方');
+        for (let y = 0; y < 300; y++) {
+            for (let x = Math.floor(safePx(350)); x < 800; x++) {
+                assert.strictEqual(s1LightNav[(y * 800 + x) * 4 + 3], 0, '风格 1 右上角不再绘制红绿灯');
+            }
+        }
+        // 8 车道与左下限速牌同显时，车道自动避让左下限速牌不重叠。
+        const eightLanes = Array.from({ length: 8 }, (_, i) => ({ directions: ['straight'], recommended: i === 3, leftBoundary: i ? 'dashed' : null }));
+        const s1Eight = renderer.render({ state: 'navigating', speedLimitKmh: 60, lanes: eightLanes }, laneFont, null, 100, 1);
+        let laneMinX = 800;
+        for (let i = 0; i < s1Eight.length; i += 4) {
+            if (differs(s1Eight, s1SpeedNav, i)) laneMinX = Math.min(laneMinX, (i / 4) % 800);
+        }
+        assert(laneMinX > speedBox.maxX, '风格 1 多车道自动避让左下限速牌不重叠');
+        // 绿灯/黄灯高亮底盘配深色箭头，红灯保持纯白箭头以保证对比度。
+        const arrowCx = Math.floor(safePx(12 + 18)), arrowCy = Math.floor((50 + 36) * 480 / 272);
+        for (const [color, expected] of [['green', [14, 18, 16]], ['yellow', [14, 18, 16]], ['red', [255, 255, 255]]]) {
+            const f = renderer.render({ state: 'navigating', trafficLight: { color, direction: 'straight', seconds: 12 } }, laneFont, null, 100, 1);
+            const p = (arrowCy * 800 + arrowCx) * 4;
+            assert.deepStrictEqual(Array.from(f.slice(p, p + 3)), expected, `红绿灯 ${color} 箭头颜色应保证高对比度`);
         }
     }
     console.log('通过：巡航提示、原厂路名、导航优先和断流清屏，巡航车道取自车机并画在路名和红绿灯之间，电子眼限速牌闪烁和距离');

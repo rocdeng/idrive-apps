@@ -299,11 +299,13 @@
         });
         s.shape([pts], color);
     }
-    // 统一红绿灯图标：高饱和实心彩灯盘 + 纯白粗箭头（无方向时画纯白中心圆点），提升白天前挡 HUD 亮度。
+    // 统一红绿灯图标：高饱和实心彩灯盘 + 高对比度粗箭头（绿灯/黄灯高亮底盘配深色箭头，红灯配纯白箭头），提升白天前挡 HUD 辨识度。
     function drawTrafficIcon(s, cx, cy, d, dir, color) {
         drawTrafficLamp(s, cx, cy, safeW(d), safeH(d), color);
-        if (dir) drawTrafficArrow(s, cx, cy, safeW(d * 0.62), safeH(d * 0.62), dir, WHITE);
-        else drawGlowDot(s, cx, cy, safeW(d * 0.42), safeH(d * 0.42), WHITE);
+        var lum = 0.299 * color[0] + 0.587 * color[1] + 0.114 * color[2];
+        var fg = lum > 155 ? [14, 18, 16] : WHITE;
+        if (dir) drawTrafficArrow(s, cx, cy, safeW(d * 0.62), safeH(d * 0.62), dir, fg);
+        else drawGlowDot(s, cx, cy, safeW(d * 0.42), safeH(d * 0.42), fg);
     }
     // 导航模式遇到多灯时，按当前转向优先匹配同向灯；无匹配时回退首个主灯。
     function pickNavTrafficLight(state) {
@@ -419,19 +421,15 @@
             laneArrows(s, lane, state, x + (cell - aw) / 2, cy - ah / 2, aw, ah, D_GREEN, WHITE, [0, 0, 0]);
         });
     }
-    // 风格 1 巡航：与风格 1 导航像素级对齐（限速、红绿灯、车道、底部白线、当前路名同坐标，切模式零跳动）。
+    // 风格 1 巡航：与风格 1 导航像素级对齐（红绿灯、限速、车道、底部白线、当前路名同坐标，切模式零跳动）。
     function renderCruiseStyle1(s, state, fs) {
         var s1 = 1 + (fs - 1) * 0.5;
-        // 1. 左翼限速/电子眼（与导航同坐标 cx=34, cy=50, d=44）
-        if (hasLimitSign(state)) {
-            drawLimitSigns(s, state, 34, 50, 44, function(cx, cy, d, label) { drawSpeedSignD(s, cx, cy, d, label); });
-        }
-        // 2. 右翼红绿灯（最多 3 组，1–2 组时与导航同尺寸 36px 实心彩灯 + 32pt 纯白加粗倒计时）
+        // 1. 左上红绿灯（原限速牌位置 x=12, cy=50，与导航模式同坐标，最多 3 组从左向右排布）
         var lights = state.trafficLights && state.trafficLights.length ? state.trafficLights.slice(0, 3) :
             (state.trafficLight ? [state.trafficLight] : []);
         var colors = { red: [255, 76, 72], green: [64, 240, 152], yellow: [255, 198, 45] };
-        var curRight = 442;
-        for (var li = lights.length - 1; li >= 0; li--) {
+        var curLeft = 12, lightCy = 50;
+        for (var li = 0; li < lights.length; li++) {
             var light = lights[li];
             var lc = colors[light.color] || colors.yellow;
             var compact = lights.length > 2;
@@ -439,22 +437,32 @@
             var gap = compact ? 5 : 6;
             var lt = light.seconds !== null ? String(light.seconds) : (light.text || '注意');
             var lsz = safeFont(light.seconds !== null ? (compact ? 25 : 32) : (compact ? 14 : 16));
-            var tx = safeX(curRight) - s.measure(lt, lsz);
-            s.text(lt, tx, centeredTextY(s, lt, 50, lsz), lsz, WHITE, 0, light.seconds !== null);
-            drawTrafficIcon(s, tx - safeW(iconD / 2 + gap), safeY(50), iconD, light.direction, lc);
-            curRight = (tx - safeX(0)) / SAFE_SCALE_X - (iconD + gap);
-            if (li > 0) {
-                s.rect(safeX(curRight - 7), safeY(50 - 12), safeW(1.5), safeH(24), 0, [110, 118, 128], 0.85);
-                curRight -= 16;
+            drawTrafficIcon(s, safeX(curLeft + iconD / 2), safeY(lightCy), iconD, light.direction, lc);
+            var tx = safeX(curLeft + iconD + gap);
+            s.text(lt, tx, centeredTextY(s, lt, lightCy, lsz), lsz, WHITE, 0, light.seconds !== null);
+            curLeft += iconD + gap + s.measure(lt, lsz) / SAFE_SCALE_X;
+            if (li < lights.length - 1) {
+                s.rect(safeX(curLeft + 7), safeY(lightCy - 12), safeW(1.5), safeH(24), 0, [110, 118, 128], 0.85);
+                curLeft += 16;
             }
         }
-        // 3. 中部全宽车道（随 HUD 字号档位同步缩放，底缘固定在地平线上方，切模式零跳动）
+        // 2. 左下限速/电子眼（位于速度表横线上方，与导航同坐标 cx=34, cy=166, d=44，左对齐 x=12）
+        var hasSpeed = hasLimitSign(state);
+        if (hasSpeed) {
+            drawLimitSigns(s, state, 34, 166, 44, function(cx, cy, d, label) { drawSpeedSignD(s, cx, cy, d, label); });
+        }
+        // 3. 中部全宽车道（随 HUD 字号档位同步缩放，底缘固定在地平线上方，切模式零跳动；多车道时自动避让左下限速牌）
         var lanes = state.lanes || [];
         if (lanes.length) {
             var n = lanes.length;
             var laneH = Math.round(44 * s1);
             var cell = Math.min(Math.round(46 * s1), 408 / n);
             var x0 = (453 - cell * n) / 2;
+            if (hasSpeed && x0 < 78) {
+                var laneAvail = 441 - 78;
+                cell = Math.min(cell, laneAvail / n);
+                x0 = 78 + (laneAvail - cell * n) / 2;
+            }
             var top = 188 - laneH - 5;
             lanes.forEach(function(lane, i) {
                 var cx = x0 + i * cell;
@@ -489,27 +497,28 @@
         var s1 = 1 + (fs - 1) * 0.5;
         if (validationLabel) text(validationLabel, safeX(0), safeY(-18), safeFont(12), [255, 196, 64], safeW(453));
 
-        // 1. 左翼限速/电子眼，右翼红绿灯（与巡航模式统一风格）
-        var hasSpeed = hasLimitSign(state);
-        if (hasSpeed) {
-            drawLimitSigns(s, state, 34, 50, 44, function(cx, cy, d, label) { drawSpeedSignD(s, cx, cy, d, label); });
-        }
+        // 1. 左上红绿灯（原限速牌位置 x=12, cy=50），左下速度表横线上方限速/电子眼（cx=34, cy=166, d=44），与巡航同坐标
         var light = pickNavTrafficLight(state);
-        var lightLeft = 445;
+        var lightRight = 0;
         if (light) {
             var lightColors = { red: [255, 76, 72], green: [64, 240, 152], yellow: [255, 198, 45] };
             var lc = lightColors[light.color] || lightColors.yellow;
             var lt = light.seconds !== null ? String(light.seconds) : (light.text || '注意');
             var lsz = safeFont(light.seconds !== null ? 32 : 16);
-            var tx = safeX(442) - s.measure(lt, lsz);
-            drawTrafficIcon(s, tx - safeW(24), safeY(50), 36, light.direction, lc);
-            text(lt, tx, centeredTextY(s, lt, 50, lsz), lsz, WHITE, 0, light.seconds !== null);
-            lightLeft = (tx - safeX(0)) / SAFE_SCALE_X - 42;
+            var lightX = 12, lightCy = 50, iconD = 36, gap = 6;
+            drawTrafficIcon(s, safeX(lightX + iconD / 2), safeY(lightCy), iconD, light.direction, lc);
+            var tx = safeX(lightX + iconD + gap);
+            text(lt, tx, centeredTextY(s, lt, lightCy, lsz), lsz, WHITE, 0, light.seconds !== null);
+            lightRight = lightX + iconD + gap + s.measure(lt, lsz) / SAFE_SCALE_X;
+        }
+        var hasSpeed = hasLimitSign(state);
+        if (hasSpeed) {
+            drawLimitSigns(s, state, 34, 166, 44, function(cx, cy, d, label) { drawSpeedSignD(s, cx, cy, d, label); });
         }
 
-        // 2. 中轴焦点：转向大箭头 + 大号距离，随 HUD 字号档位同步缩放并避让左右两翼
-        var leftBound = hasSpeed ? 78 : 16;
-        var rightBound = light ? lightLeft - 10 : 437;
+        // 2. 中轴焦点：转向大箭头 + 大号距离，随 HUD 字号档位同步缩放并避让左上红绿灯
+        var leftBound = lightRight > 0 ? lightRight + 10 : 16;
+        var rightBound = 437;
         var heroMaxW = Math.max(80, Math.min(286, 2 * Math.min(226.5 - leftBound, rightBound - 226.5)));
         var hasDir = !!state.direction;
         var arrowSz = Math.round(62 * s1);
@@ -531,9 +540,8 @@
         if (dist.value) text(dist.value, dx, inkBottomY(s, dist.value, distBottom, digitSize), digitSize, WHITE);
         if (dist.unit) text(dist.unit, dx + dw + unitGap, inkBottomY(s, dist.unit, distBottom, unitSize), unitSize, [214, 218, 224]);
 
-        // 3. 居中目标路名 / 出口标牌（有测速距离时自动收窄宽度避让）
-        var hasCamDist = !!(hasSpeed && state.speedCamera && state.speedCamera.distanceM !== null && state.speedCamera.distanceM !== undefined);
-        var maxRoadW = hasCamDist ? 310 : 420;
+        // 3. 居中目标路名 / 出口标牌
+        var maxRoadW = 420;
         var exitTitle = state.exitLabel;
         var road = state.nextRoad || state.instruction;
         if (exitTitle) {
@@ -550,12 +558,17 @@
             text(rt, safeX(226.5 - rw / 2), centeredTextY(s, rt, 106, rsz), rsz, WHITE);
         }
 
-        // 4. 全宽独立车道区（随 HUD 字号档位同步缩放，底缘固定在地平线上方）
+        // 4. 全宽独立车道区（随 HUD 字号档位同步缩放，底缘固定在地平线上方；多车道时自动避让左下限速牌）
         if (state.lanes.length) {
             var n = state.lanes.length;
             var laneH = Math.round(44 * s1);
             var cell = Math.min(Math.round(46 * s1), 408 / n);
             var x0 = (453 - cell * n) / 2;
+            if (hasSpeed && x0 < 78) {
+                var laneAvail = 441 - 78;
+                cell = Math.min(cell, laneAvail / n);
+                x0 = 78 + (laneAvail - cell * n) / 2;
+            }
             var top = 188 - laneH - 5;
             state.lanes.forEach(function(lane, i) {
                 var cx = x0 + i * cell;
