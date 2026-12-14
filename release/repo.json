@@ -4,6 +4,6 @@
   ],
   "versionFloors": {
     "robertn_waze_cluster": "0.7.1",
-    "waze-on-cluster": "0.16.1"
+    "waze-on-cluster": "0.16.6"
   }
 }

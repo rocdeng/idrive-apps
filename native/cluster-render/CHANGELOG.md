@@ -3,6 +3,26 @@
 ## Unreleased
 
 同步上游 0.9.3–0.9.4：修复 iDrive 7 主机重启后原厂导航加载失败导致仪表地图黑屏的问题；保留 RAMSES 控制台连接、资源请求与每分钟场景状态日志便于排查。
+## 0.9.7
+
+Maps on cluster can send just the changed parts of a moving map, share
+repeated colours and details within a frame, and restore the sharp picture
+in stages when bandwidth is tight.
+
+## 0.9.6
+
+On iDrive 7, **Hide BMW's turn box** keeps working after repeated seat-belt
+warnings. BMW's warning display still takes priority.
+
+The renderer reports an invalid upload cap, floor or step at startup so a
+typo cannot silently disable the upload limit. An explicit cap of 0 still
+means no limit.
+
+## 0.9.5
+
+`/run/cluster-render/counters.txt` holds what the layers have uploaded since
+the start, so Maps on cluster's Save logs can show the upload of each
+second.
 
 ## 0.9.4
 
