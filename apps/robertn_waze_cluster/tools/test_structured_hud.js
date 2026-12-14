@@ -515,12 +515,12 @@ async function main() {
         assert.deepStrictEqual(renderer.render(laneView, laneFont, null, 100, other), pixels, '风格 ' + other + ' 按风格 1 绘制');
     }
     const at = (x, y) => Array.from(pixels.slice((y * 800 + x) * 4, (y * 800 + x) * 4 + 4));
-    assert(at(400, 315)[3] > 0, '实线保持连续');
-    assert(at(330, 285)[3] > 0, '推荐车道也按数据画虚线');
-    assert.strictEqual(at(330, 291)[3], 0, '虚线分段间留空');
-    assert.strictEqual(at(470, 315)[3], 0, '未知边界不画线');
-    assert.deepStrictEqual(at(278, 358), [61, 220, 151, 255], '推荐车道显示绿色底线');
-    assert.strictEqual(at(261, 286)[3], 0, '推荐车道保持透明底');
+    assert(at(400, 337)[3] > 0, '实线保持连续');
+    assert(at(319, 311)[3] > 0, '推荐车道也按数据画虚线');
+    assert.strictEqual(at(319, 318)[3], 0, '虚线分段间留空');
+    assert.strictEqual(at(481, 337)[3], 0, '未知边界不画线');
+    assert.deepStrictEqual(at(278, 393), [61, 220, 151, 255], '推荐车道显示绿色底线');
+    assert.strictEqual(at(248, 315)[3], 0, '推荐车道保持透明底');
     assert.strictEqual(nav.snapshot({ lanes: [{ directions: [] }, lanes[2]] }).lanes.length, 2, '无箭头车道保留边界位置');
     console.log('通过：风格 1 推荐绿线、透明底、实际虚实边界与未知边界隐藏，非法风格编号按风格 1');
     testArrowLighting();
@@ -1152,11 +1152,14 @@ async function main() {
         assert.strictEqual(camEngine.lastNav, lastNavAt, '刷新图像提示不能延长导航数据的有效期');
         camEngine.stop();
     }
-    // 风格 1 的限速牌和风格 2、3 一样是红圈白底：左翼牌圆心（34, 34）左边 13 单位是白色牌面。
+    // 风格 1 的限速牌和风格 2、3 一样是红圈白底：左翼牌圆心（34, 50）左边 13 单位是白色牌面。
     {
         const frame = renderer.render({ state: 'navigating', direction: 'straight', distanceM: 735, speedLimitKmh: 40 }, laneFont, null, 100, 1);
-        const p = (Math.floor((34 + 36) * 480 / 272) * 800 + Math.floor((34 - 13 + 0.5) * 800 / 454)) * 4;
+        const p = (Math.floor((50 + 36) * 480 / 272) * 800 + Math.floor((34 - 13 + 0.5) * 800 / 454)) * 4;
         assert.deepStrictEqual(Array.from(frame.slice(p, p + 4)), [255, 255, 255, 255], '风格 1 限速牌是白底');
+        const big = renderer.render({ state: 'navigating', direction: 'left', distanceM: 120, nextRoad: '前湾二路', currentRoad: '情侣北路', lanes }, laneFont, null, 150, 1);
+        const std = renderer.render({ state: 'navigating', direction: 'left', distanceM: 120, nextRoad: '前湾二路', currentRoad: '情侣北路', lanes }, laneFont, null, 100, 1);
+        assert(!Buffer.from(big).equals(Buffer.from(std)), '风格 1 放开 HUD 字号档位缩放（150% 与标准 100% 画面不同）');
     }
     // 渲染：当前限速 60、电子眼 40、735 米。
     const differs = (a, b, i) => a[i] !== b[i] || a[i + 1] !== b[i + 1] || a[i + 2] !== b[i + 2] || a[i + 3] !== b[i + 3];
