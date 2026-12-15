@@ -2,6 +2,8 @@
 
 ## Unreleased
 
+同步上游 0.16.7（PR #390）：当 BMW 原厂导航处于路线引导状态时，自动隐藏仪表盘与 HUD 上的投屏地图以显示原厂地图与路线，引导结束后自动恢复；CarPlay / Android Auto 手机导航不会触发隐藏。
+
 简洁 HUD 风格 1（导航与巡航）布局调整为更贴近原厂风格：红绿灯移至左上原限速牌位置（巡航多灯从左向右排布，视野更宽敞），限速牌/电子眼下移至左下原车速度表横线上方并与红绿灯左对齐，导航与巡航保持同坐标零跳动，多车道时自动避让左下限速牌；同时优化红绿灯盘内箭头对比度，绿灯/黄灯高亮底盘改用深色箭头以提升白天 HUD 辨识度。
 
 ## 0.16.8
@@ -296,6 +298,12 @@ CarPlay 导航时，如果车机导航接口未提供当前路名，简洁 HUD �
 简洁 HUD 通过宝马导航的独立路名接口显示当前道路。车机未提供路名时继续显示转向和距离。
 
 ## 上游版本历史
+## 0.16.7
+
+While BMW's navigation guides a route of its own, the map is off on the
+cluster and the HUD, so they show BMW's map and route; it comes back once
+the route ends. A CarPlay or Android Auto route never hides it.
+
 ## 0.16.6
 
 CarPlay and Android Auto maps skip extra picture conversions above 30 fps
