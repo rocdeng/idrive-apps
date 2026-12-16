@@ -10,9 +10,5 @@
   "robertn_waze_cluster": {
     "title": "R·Hărți pe bord",
     "description": "Afișează harta CarPlay sau Android Auto pe bord și, dacă alegeți, pe HUD. Pe mașinile compatibile pornește singură după instalare și repornirea unității."
-  },
-  "robertn_bmw_hud_nav": {
-    "title": "R·Navigație HUD (Zhuhai)",
-    "description": "Afișează drumuri vectoriale 3D și indicații de viraj pe HUD, cu rețea rutieră OSM offline pentru Zhuhai, Guangdong."
   }
 }

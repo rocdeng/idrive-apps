@@ -10,9 +10,5 @@
   "robertn_waze_cluster": {
     "title": "R·Karten im Kombiinstrument",
     "description": "Zeigt die CarPlay- oder Android-Auto-Karte im Kombiinstrument und auf Wunsch im HUD. Bei unterstützten Fahrzeugen schaltet sie sich nach der Installation und einem Neustart der Headunit von selbst ein."
-  },
-  "robertn_bmw_hud_nav": {
-    "title": "R·HUD Navigation (Zhuhai)",
-    "description": "Zeigt 3D-Vektorstraßen und Abbiegehinweise im HUD an, inklusive offline OSM-Straßennetz für Zhuhai, Guangdong."
   }
 }

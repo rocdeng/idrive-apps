@@ -10,9 +10,5 @@
   "robertn_waze_cluster": {
     "title": "R·Mapy na přístrojovém štítu",
     "description": "Zobrazí mapu CarPlay nebo Android Auto na přístrojovém štítu a podle volby i na HUD. U podporovaných vozů se zapne sám po instalaci a restartu hlavní jednotky."
-  },
-  "robertn_bmw_hud_nav": {
-    "title": "R·HUD Navigace (Zhuhai)",
-    "description": "Zobrazuje 3D vektorové silnice a navigační pokyny na HUD, s vestavěnou offline mapou OSM pro Zhuhai v provincii Guangdong."
   }
 }

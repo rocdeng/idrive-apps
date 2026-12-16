@@ -10,9 +10,5 @@
   "robertn_waze_cluster": {
     "title": "R·地図 メーター表示",
     "description": "CarPlay または Android Auto の地図をメーターに表示します。選べば HUD にも表示します。対応車両では、インストールしてヘッドユニットを再起動すると自動でオンになります。"
-  },
-  "robertn_bmw_hud_nav": {
-    "title": "R·HUD ルート案内（珠海）",
-    "description": "HUD に 3D ベクター道路と交差点案内を表示します。広東省珠海全域のオフライン OSM 道路網を内蔵しています。"
   }
 }

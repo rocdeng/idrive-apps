@@ -10,9 +10,5 @@
   "robertn_waze_cluster": {
     "title": "R·Kaarten in instrumentpaneel",
     "description": "Toont de CarPlay- of Android Auto-kaart in het instrumentpaneel en, als je dat kiest, op de HUD. Op ondersteunde auto's gaat hij vanzelf aan na de installatie en een herstart van de headunit."
-  },
-  "robertn_bmw_hud_nav": {
-    "title": "R·HUD-navigatie (Zhuhai)",
-    "description": "Toont 3D-vectorwegen en afslaginstructies op de HUD, met ingebouwd offline OSM-wegennet voor Zhuhai, Guangdong."
   }
 }

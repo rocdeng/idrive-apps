@@ -10,9 +10,5 @@
   "robertn_waze_cluster": {
     "title": "R·Kartat mittaristossa",
     "description": "Näyttää CarPlayn tai Android Auton kartan mittaristossa ja halutessasi HUD-näytössä. Tuetuissa autoissa se kytkeytyy päälle itsestään asennuksen ja pääyksikön uudelleenkäynnistyksen jälkeen."
-  },
-  "robertn_bmw_hud_nav": {
-    "title": "R·HUD-navigointi (Zhuhai)",
-    "description": "Näyttää 3D-vektoritiet ja käännösohjeet HUD-näytössä, mukana offline OSM-tieverkko Zhuhaille, Guangdong."
   }
 }

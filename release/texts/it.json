@@ -10,9 +10,5 @@
   "robertn_waze_cluster": {
     "title": "R·Mappe sul quadro",
     "description": "Mostra la mappa di CarPlay o Android Auto sul quadro strumenti e, se vuoi, sull'HUD. Sulle auto supportate si attiva da sola dopo l'installazione e il riavvio del sistema."
-  },
-  "robertn_bmw_hud_nav": {
-    "title": "R·Navigazione HUD (Zhuhai)",
-    "description": "Mostra strade vettoriali 3D e indicazioni di svolta sull'HUD, con rete stradale OSM offline per Zhuhai, Guangdong."
   }
 }
