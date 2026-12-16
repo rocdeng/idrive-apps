@@ -418,12 +418,12 @@ async function testSpeedCameraReader(fixtures) {
         header.writeUInt32LE(now - 50, 4);
         fs.writeFileSync(file, rgb ? Buffer.concat([header, Buffer.from(fixtures.atlas(rgb))]) : header);
     };
-    const step = async (rgb) => { now += 1100; write(rgb); return reader.read(); };
+    const step = async (rgb, dt = 1100) => { now += dt; write(rgb); return reader.read(); };
     try {
         const withCamera = fixtures.compose([[fixtures.cards.camera]]);
         const without = fixtures.compose([[fixtures.cards.cruiseSign]]);
         assert.strictEqual((await step(withCamera)).speedCamera, null, '第一帧看到电子眼先不显示');
-        assert.deepStrictEqual((await step(withCamera)).speedCamera, { limitKmh: 40, distanceM: 735 }, '连续两帧确认后显示电子眼和距离');
+        assert.deepStrictEqual((await step(withCamera)).speedCamera, { limitKmh: 40, distanceM: 735 }, '500ms 周期连续两帧（约 1 秒）确认后显示电子眼和距离');
         assert.strictEqual((await step(without)).speedCamera, null, '电子眼卡片消失后清掉');
         assert(logs.some((line) => line.startsWith('traffic frame: speed camera card 40 km/h')), '日志记录电子眼出现');
         assert(logs.includes('traffic frame: speed camera card gone'), '日志记录电子眼消失');
@@ -985,12 +985,20 @@ async function main() {
     await until(() => !staleEngine.navBusy);
     assert.strictEqual(staleEngine.lastState.currentRoad, lateRoad, '后续补上当前路名');
     assert.strictEqual(staleEngine.lastState.trafficLight.seconds, 23, '后续补上投屏提醒');
+    // 切过路口进入下一个转向时，即使投屏识别正在进行（navBusy），也应立即同步绘制新转向与距离。
     staleEngine.tick();
     await until(() => trafficReads.length === 3);
-    staleEngine.handleNav({ state: 'inactive' });
+    const nextTurn = nav.snapshot({ state: 'navigating', direction: 'left', distanceM: 320, nextRoad: '海滨南路', instruction: '前方左转' });
+    staleEngine.handleOapNav(nextTurn);
+    assert.strictEqual(staleEngine.lastState.direction, 'left', '切换路口时不等异步读帧立即更新转向');
+    assert.strictEqual(staleEngine.lastState.distanceM, 320, '切换路口时立即更新新路口距离');
+    assert.strictEqual(staleFrames.length, 3, '切换路口立即推新帧');
     trafficReads[2](null);
+    await until(() => trafficReads.length === 4);
+    staleEngine.handleNav({ state: 'inactive' });
+    trafficReads[3](null);
     await until(() => !staleEngine.navBusy);
-    assert.deepStrictEqual(staleFrames, [true, true, false], '导航结束后迟到的识别结果不能重新显示画面');
+    assert.deepStrictEqual(staleFrames, [true, true, true, false], '导航结束后迟到的识别结果不能重新显示画面');
     staleEngine.stop();
 
     let alerts = null, currentRoad = '', resetCount = 0;
@@ -1095,7 +1103,7 @@ async function main() {
         assert(logs.includes('HUD lanes cruise: no-directions'), '记录巡航车道没有方向');
         lanesEngine.stop();
     }
-    // 电子眼：限速位置照常显示当前路段限速，电子眼限速另外记下，每个 tick 翻转一次亮灭。
+    // 电子眼：限速位置照常显示当前路段限速，电子眼限速按 500 ms 节奏翻转亮灭（不随 250 ms 轮询加倍快闪）。
     {
         let clockMs = 0;
         const camFrames = [];
@@ -1104,45 +1112,49 @@ async function main() {
             traffic: { reset() {}, read: () => holdRead || Promise.resolve({ trafficLight: null, speedLimitKmh: roadLimit, speedCamera: cameraAlert }) },
             outputFactory: () => ({ update: (frame, visible) => camFrames.push(visible ? Buffer.from(frame) : null), close() {} }) });
         camEngine.settings({ hud_simple: 1, hud: 0, hud_simple_style: 3 });
-        const camTick = async () => { camEngine.tick(); await until(() => !camEngine.navBusy); };
-        await camTick();
+        const camTick = async (dt = 500) => { clockMs += dt; camEngine.tick(); await until(() => !camEngine.navBusy); };
+        await camTick(0);
         assert.strictEqual(camEngine.lastState.speedLimitKmh, 60, '有电子眼时限速位置仍是当前路段限速');
         assert.deepStrictEqual(camEngine.lastState.speedCamera, { limitKmh: 40, distanceM: 735 });
         const first = camEngine.lastState.cameraBlink;
         const on = camFrames[camFrames.length - 1];
-        await camTick();
-        assert.strictEqual(camEngine.lastState.cameraBlink, !first, '下一个 tick 电子眼限速牌翻转');
+        await camTick(250);
+        assert.strictEqual(camEngine.lastState.cameraBlink, first, '250 ms 中间 tick 不加倍翻转电子眼闪烁');
+        await camTick(250);
+        assert.strictEqual(camEngine.lastState.cameraBlink, !first, '满 500 ms 后电子眼限速牌翻转');
         assert(!on.equals(camFrames[camFrames.length - 1]), '电子眼限速牌亮灭会重新推帧');
         camEngine.handleNav(laneState);
         await until(() => !camEngine.navBusy);
-        // 导航数据隔很久才来一次（例如每秒一次），中间只有 tick：电子眼限速牌照样亮灭交替。
+        // 导航数据隔很久才来一次（例如每秒一次），中间只有 tick：电子眼限速牌照样按 500 ms 亮灭交替。
         const blinks = [];
         for (let i = 0; i < 6; i++) {
-            await camTick();
+            await camTick(500);
             blinks.push(camEngine.lastState.cameraBlink);
         }
         assert.deepStrictEqual(blinks, blinks.map((_, i) => i % 2 === 0 ? blinks[0] : !blinks[0]), '没有新导航数据时 tick 也让电子眼限速牌亮灭交替');
         assert(blinks.includes(true), '电子眼限速牌不会一直不亮');
         const lastNavAt = camEngine.lastNav;
         cameraAlert = { textOnly: true };
-        await camTick();
+        await camTick(500);
         assert(!camEngine.lastState.speedCamera, '路段限速优先于纯抓拍文字');
         assert.strictEqual(camEngine.lastState.speedLimitKmh, 60);
         roadLimit = null;
         cameraAlert = null;
-        await camTick();
+        await camTick(500);
         cameraAlert = { textOnly: true };
-        await camTick();
+        await camTick(500);
         assert.deepStrictEqual(camEngine.lastState.speedCamera, cameraAlert, '尚无提醒且导航没有回包时也会继续读帧');
         const textPhase = camEngine.lastState.cameraBlink;
         const textFrame = camFrames[camFrames.length - 1];
         let completeRead;
         holdRead = new Promise(resolve => { completeRead = resolve; });
+        clockMs += 500;
         camEngine.tick();
         await Promise.resolve();
         assert(camEngine.navBusy, '模拟跨 tick 的异步识别');
         assert.strictEqual(camEngine.lastState.cameraBlink, !textPhase);
         assert(!textFrame.equals(camFrames[camFrames.length - 1]), '读帧未返回时也会输出新的闪烁相位');
+        clockMs += 500;
         camEngine.tick();
         assert.strictEqual(camEngine.lastState.cameraBlink, textPhase);
         completeRead({ trafficLight: null, speedLimitKmh: null, speedCamera: null });
@@ -1597,6 +1609,7 @@ async function main() {
     assert.strictEqual(qcFwd.readUInt32BE(8), 1, '默认实车正序 anchorTypeId 应为 1');
     assert.strictEqual(qcRev.readUInt32BE(12), 1, 'standardReferencePoint 应为 CCP(1)');
     assert.strictEqual(qcRev.readUInt32BE(20), 6, 'maxElementCount 应为 6');
+    assert.strictEqual(qcFwd.readUInt32BE(56), 250, 'minimumUpdateIntervalMs 应为 250');
     const qcPayload = Buffer.concat([
         u32be(0),
         subWrap([viewStruct]),

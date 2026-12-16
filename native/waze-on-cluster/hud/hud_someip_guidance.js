@@ -18,8 +18,8 @@ var path = require('path');
 var METHOD_GET_VIEW_CONTENT = 0x0003;
 var METHOD_QUERY_CONTENT = 0x0004;
 var DEFAULT_VIEW = 'HUD.RB.Main';
-var ROAD_INTERVAL_MS = 1000;
-var ROAD_TIMEOUT_MS = 900;
+var ROAD_INTERVAL_MS = 500;
+var ROAD_TIMEOUT_MS = 450;
 var ROAD_FRESH_MS = 2000;
 var LANE_FIELD_LOG_INTERVAL_MS = 30000;
 var GUIDANCE_GETTERS = {
@@ -86,7 +86,7 @@ function u32be(v) {
 function encodeQueryContent(anchorTypeId) {
     // 与 OAP guidance_reader.js FALLBACK_CONFIG 一致：CCP 起点、maxElementCount=6、
     // includedTypes=[DESTINATIONS(2), ACTIVE_MANEUVERS(1), LANE_GUIDINGS(0), SPEED_LIMIT_ASSIST(11)]、
-    // options=[ENABLE_PRIORITIZED_VIEW(5)]、minimumUpdateIntervalMs=500、segmentItemRasterLength=0。
+    // options=[ENABLE_PRIORITIZED_VIEW(5)]、minimumUpdateIntervalMs=250、segmentItemRasterLength=0。
     var typeId = anchorTypeId === 2 ? 2 : 1; // 实车验证：1=standardReferencePoint；失败时回退 2
     var viewConfig = Buffer.concat([
         u32be(4), u32be(typeId), u32be(1), // viewport.startPoint.anchorPoint = { standardReferencePoint: CCP(1) }
@@ -95,7 +95,7 @@ function encodeQueryContent(anchorTypeId) {
         u32be(0),                          // viewport.endPoints = []
         u32be(16), u32be(2), u32be(1), u32be(0), u32be(11), // viewport.includedTypes
         u32be(4), u32be(5),                // options = [ENABLE_PRIORITIZED_VIEW]
-        u32be(500),                        // minimumUpdateIntervalMs = 500
+        u32be(250),                        // minimumUpdateIntervalMs = 250
         Buffer.alloc(8)                    // segmentItemRasterLength = 0.0
     ]);
     return Buffer.concat([u32be(viewConfig.length), viewConfig]);

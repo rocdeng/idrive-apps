@@ -63,6 +63,7 @@ async function main() {
         peers[0].write(message({ ev: 'error', op: 'set', ref: layer.ref, reason: 'test-refused' }));
         await until(() => states[states.length - 1] === 'unavailable');
         assert.strictEqual(layer.target, 'hud');
+        assert.strictEqual(layer.fps, 5, '简洁 HUD 图层帧率上限为 5 fps 以缩短刷新延迟');
         assert.deepStrictEqual([layer.x, layer.y, layer.w, layer.h, layer.iw, layer.ih, layer.sampling],
             [173, 104, 454, 272, 800, 480, 'bilinear'], '逻辑画布按 5:3 等比居中缩放并完整覆盖 453×200 安全区');
         assert.strictEqual(layer.contend, 1, '沿用普通 HUD 的占用与重试策略');

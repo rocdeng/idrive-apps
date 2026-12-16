@@ -38,6 +38,7 @@ var NAV_END_GRACE_MS = 1500;
 // CarPlay 百度到达终点时直接清空引导事件而不发 destinationManeuver：若最后一拍距终点 ≤60m，短显 3 秒方格旗再切回巡航。
 var ARRIVED_HOLD_MS = 3000;
 var ARRIVED_DISTANCE_M = 60;
+var CAMERA_BLINK_INTERVAL_MS = 500;
 function monotonicMs() {
     var time = process.hrtime();
     return time[0] * 1000 + time[1] / 1000000;
@@ -155,7 +156,7 @@ function HudEngine(options) {
     this.renderSocket = o.renderSocket || RENDER_SOCK;
     this.outputFactory = o.outputFactory || ((keepShown, onState, layout) => new Output(this.renderSocket, keepShown, onState, this.log, layout));
     this.fontLoader = o.fontLoader || (() => new Font(require('./hud_font_data.js')));
-    this.intervalMs = o.intervalMs || 500;
+    this.intervalMs = o.intervalMs || 250;
     this.staleMs = o.staleMs || 5000;
     this.navEndGraceMs = o.navEndGraceMs !== undefined ? o.navEndGraceMs : NAV_END_GRACE_MS;
     this.validationStepMs = o.validationStepMs || 5000;
@@ -194,7 +195,9 @@ function HudEngine(options) {
     this.nativeInactiveSince = null;
     this.arrivedHoldMs = typeof o.arrivedHoldMs === 'number' ? o.arrivedHoldMs : ARRIVED_HOLD_MS;
     this.arrivedUntil = 0;
+    this.cameraBlinkIntervalMs = typeof o.cameraBlinkIntervalMs === 'number' ? o.cameraBlinkIntervalMs : CAMERA_BLINK_INTERVAL_MS;
     this.cameraBlinkOn = true;
+    this.cameraBlinkAt = null;
     this.maneuverKey = '';
     this.maneuverInitialM = null;
     this.generation = 0;
@@ -307,6 +310,7 @@ HudEngine.prototype.suspend = function() {
     this.nativeVerified = false;
     this.nativeInactiveSince = null;
     this.arrivedUntil = 0;
+    this.cameraBlinkAt = null;
     this.laneLogTimes = Object.create(null);
     this.oapQuerySignature = '';
     this.oapQueryAt = 0;
@@ -505,22 +509,36 @@ HudEngine.prototype.handleNav = function(rawState) {
     }
     this.arrivedUntil = 0;
     this.lastNav = Date.now();
-    /* 当上游未提供初始路段距离时，按当前路口跟踪初始距离以驱动进度条。 */
-    if (state.state === 'navigating' && state.initialDistanceM === null && state.distanceM !== null) {
+    var prevManeuverKey = this.maneuverKey;
+    var maneuverChanged = false;
+    if (state.state === 'navigating') {
         var mKey = [state.maneuverId, state.direction, state.roundaboutExit, state.nextRoad, state.instruction].join('|');
-        if (mKey !== this.maneuverKey || this.maneuverInitialM === null || state.distanceM > this.maneuverInitialM) {
+        maneuverChanged = !!prevManeuverKey && mKey !== prevManeuverKey;
+        /* 当上游未提供初始路段距离时，按当前路口跟踪初始距离以驱动进度条。 */
+        if (state.initialDistanceM === null && state.distanceM !== null) {
+            if (mKey !== this.maneuverKey || this.maneuverInitialM === null || state.distanceM > this.maneuverInitialM) {
+                this.maneuverKey = mKey;
+                this.maneuverInitialM = state.distanceM;
+            }
+            if (this.maneuverInitialM > 0) state.initialDistanceM = this.maneuverInitialM;
+        } else {
             this.maneuverKey = mKey;
-            this.maneuverInitialM = state.distanceM;
+            if (maneuverChanged) this.maneuverInitialM = null;
         }
-        if (this.maneuverInitialM > 0) state.initialDistanceM = this.maneuverInitialM;
     }
     this.lastTrafficNav = state;
-    // 切入导航时先提交转向和距离，再查询路名、读取投屏提醒。
-    if (state.state === 'navigating' && (!this.frame || this.lastState.state !== 'navigating')) {
+    // 切入导航或切换路口时立即提交转向和距离，不等异步路名查询和投屏提醒识别。
+    var enteringNav = state.state === 'navigating' && (!this.frame || this.lastState.state !== 'navigating');
+    if (state.state === 'navigating' && (enteringNav || maneuverChanged)) {
         this.draw(state);
         if (this.frame && this.lastState === state) {
-            this.log.info('HUD navigation first frame: direction=' + (state.direction || 'unknown') +
-                ' distance=' + (state.distanceM === null ? 'unavailable' : 'available'));
+            if (enteringNav) {
+                this.log.info('HUD navigation first frame: direction=' + (state.direction || 'unknown') +
+                    ' distance=' + (state.distanceM === null ? 'unavailable' : 'available'));
+            } else if (maneuverChanged) {
+                this.log.info('HUD maneuver switched: direction=' + (state.direction || 'unknown') +
+                    ' distanceM=' + (state.distanceM === null ? 'unavailable' : state.distanceM));
+            }
         }
     }
     if (this.navBusy) {
@@ -719,10 +737,14 @@ HudEngine.prototype.tick = function() {
     if (this.lastNav && now - this.lastNav > this.staleMs) {
         this.endNavigation('navigation stale');
     }
-    // 已确认的电子眼先用本帧状态切换亮灭，不等下一次异步读帧或导航回报。
-    this.cameraBlinkOn = !this.cameraBlinkOn;
-    if (this.frame && this.lastState.speedCamera) {
-        this.draw(Object.assign({}, this.lastState, { cameraBlink: this.cameraBlinkOn }), this.lastLabel);
+    // 已确认的电子眼按 500 ms 节奏切换亮灭（不随 250 ms 轮询加倍快闪），不等下一次异步读帧或导航回报。
+    var blinkNow = this.clock();
+    if (this.cameraBlinkAt === null || blinkNow - this.cameraBlinkAt >= this.cameraBlinkIntervalMs) {
+        this.cameraBlinkAt = blinkNow;
+        this.cameraBlinkOn = !this.cameraBlinkOn;
+        if (this.frame && this.lastState.speedCamera) {
+            this.draw(Object.assign({}, this.lastState, { cameraBlink: this.cameraBlinkOn }), this.lastLabel);
+        }
     }
     /* 原生 vsomeip 直连 GuidanceEventList：不依赖 OAP 是否打开，开机即可自动取数。 */
     if (this.nativeGuidance && this.nativeGuidance.supported() && !this.nativeBusy && now >= this.nativeRetryAt) {

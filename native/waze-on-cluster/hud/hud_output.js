@@ -96,7 +96,7 @@ function HudOutput(socket, keepShown, onState, log, layout) {
         if (!self.layer) {
             var r = self.layout;
             self.layer = self.client.image({ target: 'hud', klass: 'content', z: 1,
-                x: r.x, y: r.y, w: r.w, h: r.h, iw: 800, ih: 480, fps: 2, sampling: 'bilinear',
+                x: r.x, y: r.y, w: r.w, h: r.h, iw: 800, ih: 480, fps: 5, sampling: 'bilinear',
                 visible: false, exclusive: false, contend: true, yield: !self.keepShown });
             self.log.info('created hud image layer ref=' + self.layer + ' rect=' + r.x + ',' + r.y + ' ' + r.w + 'x' + r.h + ' yield=' + (!self.keepShown));
         }
