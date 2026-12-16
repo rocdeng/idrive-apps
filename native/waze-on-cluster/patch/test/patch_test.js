@@ -43,9 +43,9 @@ function callBytes(buf) { return buf.slice(CALL, CALL + CALL_LEN).toString('hex'
 var RES_OFFS = [0x20ca30, 0x20ca52, 0x20ca64, 0x20ca72];
 function resImmediates(buf) { return RES_OFFS.map(function (o) { return buf.slice(o, o + 10).toString('hex'); }); }
 var RES_STOCK = ['48baea0000006e000000', '48b88007000084030000', '48b80000000064020000', '48b80e0200000202c000'];
-/* 1088x480 at 138x61 mm, view offset (0,0), safe 8x368 at (534,72): this
+/* 1088x480 at 138x61 mm, view offset (0,0), safe 8x240 at (534,200): this
  * version's; earlier releases' the same with safe 504x368 at (286,72). */
-var RES_DEFAULT = ['48ba8a0000003d000000', '48b840040000e0010000', '48b80000000008000000', '48b87001000016024800'];
+var RES_DEFAULT = ['48ba8a0000003d000000', '48b840040000e0010000', '48b80000000008000000', '48b8f00000001602c800'];
 var RES_EARLIER = ['48ba8a0000003d000000', '48b840040000e0010000', '48b800000000f8010000', '48b8700100001e014800'];
 /* The geometry 0.10.6 wrote: the same with safe 476x306 at (306,72). */
 var RES_0106 = ['48ba8a0000003d000000', '48b840040000e0010000', '48b800000000dc010000', '48b83201000032014800'];
@@ -178,7 +178,7 @@ try {
      * edit, the patch 0.9.11-0.10.1 wrote, with the URL with ETA in place of
      * the map URL, the one 0.10.2-0.10.3 wrote, and with the safe area
      * 476x306, the one 0.10.6 wrote. This version's plan laid over stock is
-     * that patch with its safe area, 8x368 at (534,72), and the ShowUI URL
+     * that patch with its safe area, 8x240 at (534,200), and the ShowUI URL
      * asking for the map alone. */
     function shaOf(b) { return crypto.createHash('sha256').update(b).digest('hex'); }
     r = plan(tgt, ['--panel', 'high']);
@@ -555,7 +555,7 @@ try {
     r = overlaid(pt, ['--panel', 'mid']);
     ok('plan mid: the stock geometry', r.code === 0 && /res:\s+ORIGINAL/.test(r.out), r.out);
     r = overlaid(pt, ['--panel', 'high', '--res', '800x360']);
-    ok('plan --res 800x360: at 138x61mm with the safe area scaled', r.code === 0 && /res:\s+PATCHED \(IC_HIGH advertises 800x360 at 138x61mm, safe 6x276 at 393,54\)/.test(r.out), r.out);
+    ok('plan --res 800x360: at 138x61mm with the safe area scaled', r.code === 0 && /res:\s+PATCHED \(IC_HIGH advertises 800x360 at 138x61mm, safe 6x180 at 393,150\)/.test(r.out), r.out);
     r = overlaid(pt, ['--panel', 'high', '--res', '1920x1080']);
     ok('plan --res 1920x1080: labelled by its size, not stock', r.code === 0 && /res:\s+PATCHED \(IC_HIGH advertises 1920x1080 at 138x61mm/.test(r.out), r.out);
     r = overlaid(pt, ['--panel', 'high', '--safe', 'full']);
@@ -563,7 +563,7 @@ try {
     r = overlaid(pt, ['--panel', 'high', '--safe', '600x400+244+40']);
     ok('plan --safe WxH+X+Y: that safe area', r.code === 0 && /safe 600x400 at 244,40/.test(r.out), r.out);
     r = overlaid(pt, ['--panel', 'high']);
-    ok('plan: the default safe area, 8x368 at 534,72', r.code === 0 && /res:\s+PATCHED \(IC_HIGH advertises 1088x480 at 138x61mm, safe 8x368 at 534,72\)/.test(r.out), r.out);
+    ok('plan: the default safe area, 8x240 at 534,200', r.code === 0 && /res:\s+PATCHED \(IC_HIGH advertises 1088x480 at 138x61mm, safe 8x240 at 534,200\)/.test(r.out), r.out);
     r = overlaid(pt, ['--panel', 'high', '--safe', '504x368+286+72']);
     ok('plan --safe 504x368+286+72: the safe area earlier releases wrote, as asked', r.code === 0 && /safe 504x368 at 286,72/.test(r.out), r.out);
     [[['--panel', 'high', '--res', '719x320'], /out of range/, 'odd --res'],

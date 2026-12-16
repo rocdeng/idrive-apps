@@ -114,7 +114,7 @@
  *                    res, safe (when the IC_HIGH geometry is patched): the
  *                    advertised size "WxH" and its safe area "WxH+X+Y", else
  *                    null; safe is null too while it is the default this
- *                    version plans for that size on that build (8x368+534+72
+ *                    version plans for that size on that build (8x240+534+200
  *                    at 1088x480, 504x368+286+72 on a build without the
  *                    ShowUI URL edit; safe_area.js), so an
  *                    app that compares it with another default it knows

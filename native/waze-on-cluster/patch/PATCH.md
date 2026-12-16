@@ -357,7 +357,7 @@ change:
 | mm (→ `+0x10`) | `0x20ca32` | `ea000000 6e000000` (234x110) | `8a000000 3d000000` (138x61) |
 | px (→ `+0x08`, `+0x18`) | `0x20ca54` | `80070000 84030000` (1920x900) | `40040000 e0010000` (1088x480) |
 | view x,y (u16) + safe width | `0x20ca66` | `00000000 64020000` | `00000000 08000000` |
-| safe height + safe x,y (u16) | `0x20ca74` | `0e020000 0202c000` | `70010000 16024800` |
+| safe height + safe x,y (u16) | `0x20ca74` | `0e020000 0202c000` | `f0000000 1602c800` |
 
 The getters at `0x20ce00`–`0x20cf40` read these fields; the config built from
 them (`0x2078f1`) is what `SetVideoParams` and the view-area report carry.
@@ -402,8 +402,8 @@ the banner lands in the top-left corner, under the cluster's gauge mask.
 The phone also places its car arrow by the safe area. Apple Maps, Google
 Maps and Waze centre it there; Yandex Maps puts it (safe width − 452) / 2
 px right of the safe area's left edge, and at that edge in a safe area
-narrower than 452 px. The default safe area is **8x368 at (534, 72)** (x
-534–542, y 72–440): a strip down the middle of the map the cluster shows,
+narrower than 452 px. The default safe area is **8x240 at (534, 200)** (x
+534–542, y 200–440): a strip down the middle of the map the cluster shows,
 whose centre is x 538, so every one of them puts the arrow there, within
 5 px of it (iOS 27.0.1: Yandex Maps 3191, Apple Maps, Google Maps 26.46.1,
 Waze 5.27.5). Google Maps, Waze and Yandex Maps draw the same UI at any
@@ -412,6 +412,18 @@ narrow; the phone is asked for the map alone (Edit 6), and the turn card
 shows the next manoeuvre and the arrival time (README, "Turn card"). y
 starts below the native model badge, which covers the top of the area to
 y ≈ 64. The physical size does not change where the arrow goes.
+
+**Fork note (upstream divergence & rollback).** Upstream defaults to **8x368
+at (534, 72)** (y 72–440, vertical centre y = 256, Edit 4 `safe2` immediate
+`70010000 16024800`). This fork experimentally shifts the default to **8x240
+at (534, 200)** (y 200–440, vertical centre y = 320, `safe2` immediate
+`f0000000 1602c800`) to move the car arrow 64 px lower (+25% forward map view)
+so Baidu Maps traffic lights appear earlier in the cluster frame for simple
+HUD recognition. To revert on a single car without changing code, re-plan with
+`--safe 8x368+534+72`; to revert in the repository, `git revert` the commit or
+restore `MAP_ALONE` in `safe_area.js` together with the matching defaults and
+test expectations in `carplay_patch.js`, `patchd.js`, `PATCH.md`,
+`CHANGELOG.md` and `patch/test/{patch,locate,patchd_patch,patchd_activate,rollback}_test.js`.
 
 **On a build without Edit 6** the phone is asked for its full cluster page
 (ShowUI sends `maps:/car/instrumentcluster`), and the default safe area is
@@ -2001,7 +2013,7 @@ and a failing patch is not tried again:
   URL; earlier releases wrote `mapurl: true` for Edit 5's URL, the URL
   with ETA as a string, and no `showui`), and in `res` the geometry Edit 4
   advertised (pixel size, size in mm and safe area, as
-  `1088x480/138x61/8x368+534+72`; `false` for the stock one; releases
+  `1088x480/138x61/8x240+534+200`; `false` for the stock one; releases
   before 0.10.6 wrote none).
 - `/var/opt/waze-on-cluster/boot-recovery.json`, written whole: a
   temporary file, fsync'd, renamed over it, the folder fsync'd. A write

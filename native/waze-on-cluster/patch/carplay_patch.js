@@ -34,7 +34,7 @@
  *            frame) and the phone renders its cluster map at that size. The
  *            safe area, where the phone keeps its guidance UI and centres its
  *            car arrow, is a narrow strip down the middle of the map's
- *            visible part (8x368 at 534,72), so every navigation app puts
+ *            visible part (8x240 at 534,200), so every navigation app puts
  *            its arrow in the middle; on a build without the ShowUI URL edit,
  *            where the phone draws its full cluster page, the part of the
  *            map the gauges leave visible (504x368 at 286,72). `--res WxH`
@@ -517,7 +517,7 @@ function resFor(panel, res, safe, mapAlone) {
         g.safew = w; g.safeh = h; g.safex = 0; g.safey = 0;
     } else if (safe !== undefined) {
         var sm = /^([0-9]+)x([0-9]+)\+([0-9]+)\+([0-9]+)$/.exec(safe || '');
-        if (!sm) die('--safe needs WxH+X+Y (e.g. 8x368+534+72) or "full"');
+        if (!sm) die('--safe needs WxH+X+Y (e.g. 8x240+534+200) or "full"');
         g.safew = parseInt(sm[1], 10); g.safeh = parseInt(sm[2], 10);
         g.safex = parseInt(sm[3], 10); g.safey = parseInt(sm[4], 10);
         if (g.safew < 8 || g.safeh < 16 || g.safex + g.safew > w || g.safey + g.safeh > h)

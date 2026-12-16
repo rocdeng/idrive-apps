@@ -29,7 +29,7 @@
  *   H 0.10.4-0.10.x  G, writing F's URL again, and the ShowUI URL edit;
  *                  0.10.6 writes the safe area 476x306 at 306,72, every
  *                  other release 504x368 at 286,72, and this version's
- *                  plan 8x368 at 534,72
+ *                  plan 8x240 at 534,200
  *   I 0.11.0-      as this version: the patch planned in memory, carplay
  *                  stock on disk; an earlier patch in the file put back
  * Groups A-D know four edits, E-G five, H, I and this version six. E and F
@@ -140,10 +140,13 @@ var READS_V2 = '0.14.18';
  * safe area and the ShowUI URL asking for the map alone (PLAN_MAP_ALONE). */
 var PLANS_MAP_ALONE = '0.15.0';
 /* The first release whose plan also gives the cluster display a max FPS of
- * 30 (Edit 7, PLAN_PATCH). Upstream gave it in 0.16.2; this repository's
+ * 30 (Edit 7, PLAN_MAX_FPS). Upstream gave it in 0.16.2; this repository's
  * 0.16.2-0.16.7 were cut from upstream 0.16.1 before this sync, so 0.16.8
  * is the first fork release with it. */
 var PLANS_MAX_FPS = '0.16.8';
+/* The first release whose plan lowers the map-alone safe area to
+ * 8x240 at (534,200) for more forward view (PLAN_PATCH). */
+var PLANS_LOWER_SAFE = '0.16.10';
 /* The first release that reads a v 3 record (inmem.js readRecord), whose
  * preload library applies the plan's redirect (preload/wocpatch.c). */
 var READS_V3 = '0.14.20';
@@ -348,7 +351,8 @@ if (BIN) ok('that patch is byte for byte the one 0.10.4-0.10.5 wrote', require('
  * PLANS_MAP_ALONE: that patch with the safe area 8x368 at (534,72) and the
  * ShowUI URL asking for the map alone (PATCH.md, Edits 4 and 6); that of
  * the releases from PLANS_MAX_FPS, also with the cluster display's max FPS
- * 30 (Edit 7), where the build has its site. */
+ * 30 (Edit 7), where the build has its site; that of the releases from
+ * PLANS_LOWER_SAFE, with the lowered safe area 8x240 at (534,200). */
 var PLAN_MAP_ALONE = (function () {
     var b = Buffer.from(APP_PATCH['']);
     Buffer.from('0000000008000000', 'hex').copy(b, LOC.res.safe1);
@@ -356,9 +360,14 @@ var PLAN_MAP_ALONE = (function () {
     Buffer.from(SHOW.strBytes, 'hex').copy(b, SHOW.str);
     return b;
 })();
-var PLAN_PATCH = (function () {
+var PLAN_MAX_FPS = (function () {
     var b = Buffer.from(PLAN_MAP_ALONE);
     if (LOC.fps.ok) Buffer.from(LOC.fps.patchedBytes, 'hex').copy(b, LOC.fps.site);
+    return b;
+})();
+var PLAN_PATCH = (function () {
+    var b = Buffer.from(PLAN_MAX_FPS);
+    Buffer.from('f00000001602c800', 'hex').copy(b, LOC.res.safe2);
     return b;
 })();
 clear(); fs.writeFileSync(TGT, STOCK, { mode: 0o755 });
@@ -462,7 +471,7 @@ function inMemRelease(v, d) {
     live = plannedBy(d) === 'planned' && live; r = uninstall(d); var unH = r.code ? 'refused-' + holds() : holds(), unKind = inmemKind(d);
     var laid = null;
     try { laid = require(path.join(d, 'carplay_patch.js')).overlay(STOCK, relPlan); } catch (e) { laid = { err: e.message }; }
-    var isApp = !!laid && !laid.err && laid.buf.equals(cmp(v, PLANS_MAX_FPS) >= 0 ? PLAN_PATCH : cmp(v, PLANS_MAP_ALONE) >= 0 ? PLAN_MAP_ALONE : APP_PATCH['']);
+    var isApp = !!laid && !laid.err && laid.buf.equals((v === NEXT || cmp(v, PLANS_LOWER_SAFE) >= 0) ? PLAN_PATCH : cmp(v, PLANS_MAX_FPS) >= 0 ? PLAN_MAX_FPS : cmp(v, PLANS_MAP_ALONE) >= 0 ? PLAN_MAP_ALONE : APP_PATCH['']);
     ok(v + ' (I) after this version\'s deactivate: its activate plans the app\'s patch in memory over stock carplay; its file restore, revert and removal leave carplay stock and the plan in place',
         up === 'planned' && isApp && live && relKind !== 'null' && recH === 'stock' && recKind !== 'null' && /stock$/.test(rmH) && rmKind !== 'null' && /stock$/.test(unH) && unKind !== 'null',
         [up, laid && laid.err || isApp, live, relKind, rec, recH, recKind, rmH, rmKind, unH, unKind].join(' '));
