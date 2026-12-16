@@ -10,5 +10,9 @@
   "robertn_waze_cluster": {
     "title": "R·Zemljevidi na armaturi",
     "description": "Prikaže zemljevid CarPlay ali Android Auto na armaturi in po želji na HUD. Na podprtih avtomobilih se vklopi sam po namestitvi in ponovnem zagonu enote."
+  },
+  "robertn_bmw_hud_nav": {
+    "title": "R·HUD Navigacija (Zhuhai)",
+    "description": "Prikazuje 3D vektorske ceste in navodila za zavijanje na HUD z vgrajenim offline OSM cestnim omrežjem za Zhuhai, Guangdong."
   }
 }

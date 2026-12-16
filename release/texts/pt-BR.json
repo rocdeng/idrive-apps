@@ -10,5 +10,9 @@
   "robertn_waze_cluster": {
     "title": "R·Mapas no painel",
     "description": "Mostra o mapa do CarPlay ou do Android Auto no painel de instrumentos e, se você quiser, no HUD. Em carros compatíveis, liga sozinho depois de instalar e reiniciar a unidade principal."
+  },
+  "robertn_bmw_hud_nav": {
+    "title": "R·Navegação HUD (Zhuhai)",
+    "description": "Exibe vias vetoriais 3D e instruções de conversão no HUD, com mapa viário OSM offline de Zhuhai, Guangdong."
   }
 }

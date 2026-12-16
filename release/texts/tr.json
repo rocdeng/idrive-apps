@@ -10,5 +10,9 @@
   "robertn_waze_cluster": {
     "title": "R·Haritalar göstergede",
     "description": "CarPlay veya Android Auto haritasını göstergede, isterseniz HUD'da da gösterir. Desteklenen araçlarda kurulumdan ve ana ünitenin yeniden başlatılmasından sonra kendiliğinden açılır."
+  },
+  "robertn_bmw_hud_nav": {
+    "title": "R·HUD Navigasyon (Zhuhai)",
+    "description": "HUD ekranında 3B vektör yollar ve dönüş yönlendirmeleri gösterir; Guangdong Zhuhai çevrimdışı OSM yol ağı dahildir."
   }
 }

@@ -10,5 +10,9 @@
   "robertn_waze_cluster": {
     "title": "R·Mapas en el tablero",
     "description": "Muestra el mapa de CarPlay o Android Auto en el tablero de instrumentos y, si lo eliges, en el HUD. En los autos compatibles se activa solo después de instalarlo y reiniciar la unidad principal."
+  },
+  "robertn_bmw_hud_nav": {
+    "title": "R·Navegación HUD (Zhuhai)",
+    "description": "Muestra carreteras vectoriales 3D e indicaciones de giro en el HUD, con red vial OSM sin conexión de Zhuhai, Guangdong."
   }
 }

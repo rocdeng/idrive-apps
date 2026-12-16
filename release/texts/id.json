@@ -10,5 +10,9 @@
   "robertn_waze_cluster": {
     "title": "R·Peta di panel instrumen",
     "description": "Menampilkan peta CarPlay atau Android Auto di panel instrumen, dan di HUD jika Anda memilihnya. Pada mobil yang didukung, peta aktif dengan sendirinya setelah dipasang dan head unit dimulai ulang."
+  },
+  "robertn_bmw_hud_nav": {
+    "title": "R·Navigasi HUD (Zhuhai)",
+    "description": "Menampilkan jalan vektor 3D dan panduan belokan di HUD, dilengkapi peta jalan OSM offline Zhuhai, Guangdong."
   }
 }
