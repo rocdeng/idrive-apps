@@ -1,0 +1,53 @@
+{
+  "schemaVersion": "1.3.0",
+  "application": {
+    "uuid": "9c4a2e18-7d3f-4b91-8a62-f10e5c8b4319",
+    "type": "OnlineApp",
+    "name": "robertn_bmw_hud_nav",
+    "vendor": "rocdeng",
+    "version": "2.4.901",
+    "defaultLanguage": "en_GB",
+    "uiDescriptions": [
+      {
+        "applicationFilePath": "./uiDescriptions/ID7/application.xml",
+        "uiDescriptionFilePath": "./uiDescriptions/ID7/uiDescription.json",
+        "hmi": [
+          "ID7"
+        ]
+      }
+    ],
+    "stringBundleUuid": "4b7f1d90-2e63-4a8c-9f21-c8e4a3d71052",
+    "resourceBundleUuid": "6e2c8a54-1b79-4d30-a5e8-93f1c7b20468",
+    "variantGroups": [
+      {
+        "stringsPath": "./variantGroups/Common/texts",
+        "resourcesPath": "./variantGroups/Common/images",
+        "hmi": [
+          "ID7"
+        ],
+        "brands": [
+          "BMW"
+        ]
+      }
+    ],
+    "entryPoints": [
+      {
+        "name": "robertn_bmw_hud_nav",
+        "uuid": "d81e5b47-9c20-4f63-b7a4-25e9d1c83074",
+        "textId": "SID_BHN_TITLE",
+        "icon": "bmw_hud_nav_icon.png",
+        "insertionStateId": 20974,
+        "insertionFocusId": 2,
+        "insertionMode": "INSERT_BELOW",
+        "insertionOrder": 0,
+        "insertionPriority": 0,
+        "previewType": "NONE",
+        "bookmarkable": true,
+        "private": null,
+        "appearance": "DEFAULT",
+        "isGroupHeader": false,
+        "insertionGroup": 0
+      }
+    ]
+  }
+}
