@@ -423,7 +423,7 @@ async function testSpeedCameraReader(fixtures) {
         const withCamera = fixtures.compose([[fixtures.cards.camera]]);
         const without = fixtures.compose([[fixtures.cards.cruiseSign]]);
         assert.strictEqual((await step(withCamera)).speedCamera, null, '第一帧看到电子眼先不显示');
-        assert.deepStrictEqual((await step(withCamera)).speedCamera, { limitKmh: 40, distanceM: 735 }, '500ms 周期连续两帧（约 1 秒）确认后显示电子眼和距离');
+        assert.deepStrictEqual((await step(withCamera)).speedCamera, { limitKmh: 40, distanceM: 735 }, '连续两帧确认后显示电子眼和距离');
         assert.strictEqual((await step(without)).speedCamera, null, '电子眼卡片消失后清掉');
         assert(logs.some((line) => line.startsWith('traffic frame: speed camera card 40 km/h')), '日志记录电子眼出现');
         assert(logs.includes('traffic frame: speed camera card gone'), '日志记录电子眼消失');
@@ -962,9 +962,9 @@ async function main() {
     roadReader._onLine('reply 1 0001 00 ' + roadWire);
     assert.strictEqual(roadReader.currentRoad(), '情侣北路');
     const trafficReads = [];
-    const staleFrames = [];
+    const staleFrames = [], staleLogs = [];
     let lateRoad = '', roadReads = 0;
-    const staleEngine = new HudEngine({ log: quiet,
+    const staleEngine = new HudEngine({ log: { ...quiet, info: (s) => staleLogs.push(s) },
         nativeGuidance: { supported: () => false, currentRoad: () => { roadReads++; return lateRoad; }, stop() {} },
         traffic: { reset() {}, read: () => new Promise(resolve => trafficReads.push(resolve)) },
         outputFactory: () => ({ update: (_, visible) => staleFrames.push(visible), close() {} }) });
@@ -981,18 +981,24 @@ async function main() {
     await until(() => trafficReads.length === 2);
     assert.deepStrictEqual(staleFrames, [true], '迟到的巡航结果不能隐藏新导航');
     lateRoad = '深南大道';
-    trafficReads[1]({ trafficLight: { color: 'green', seconds: 23 }, speedLimitKmh: null });
+    trafficReads[1]({ trafficLight: { color: 'green', seconds: 23 }, speedLimitKmh: 60 });
     await until(() => !staleEngine.navBusy);
     assert.strictEqual(staleEngine.lastState.currentRoad, lateRoad, '后续补上当前路名');
     assert.strictEqual(staleEngine.lastState.trafficLight.seconds, 23, '后续补上投屏提醒');
-    // 切过路口进入下一个转向时，即使投屏识别正在进行（navBusy），也应立即同步绘制新转向与距离。
+    // 切过路口进入下一个转向时，即使投屏识别正在进行（navBusy），也应立即同步绘制新转向与距离，
+    // 并保留上一次已确认的红绿灯、限速与当前路名缓存，避免闪空；同时记录具体变动字段。
     staleEngine.tick();
     await until(() => trafficReads.length === 3);
     const nextTurn = nav.snapshot({ state: 'navigating', direction: 'left', distanceM: 320, nextRoad: '海滨南路', instruction: '前方左转' });
     staleEngine.handleOapNav(nextTurn);
     assert.strictEqual(staleEngine.lastState.direction, 'left', '切换路口时不等异步读帧立即更新转向');
     assert.strictEqual(staleEngine.lastState.distanceM, 320, '切换路口时立即更新新路口距离');
+    assert.strictEqual(staleEngine.lastState.trafficLight.seconds, 23, '立即重绘应保留上一次已确认的红绿灯不闪空');
+    assert.strictEqual(staleEngine.lastState.speedLimitKmh, 60, '立即重绘应保留上一次已确认的限速不闪空');
+    assert.strictEqual(staleEngine.lastState.currentRoad, lateRoad, '立即重绘应保留当前路名不闪空');
     assert.strictEqual(staleFrames.length, 3, '切换路口立即推新帧');
+    assert(staleLogs.some((l) => l.includes('HUD maneuver switched: direction=left distanceM=320 changed=dir,road,inst id=- roadLen=4 instLen=4')),
+        '路口切换日志应记录具体变动字段及长度而不写路名原文');
     trafficReads[2](null);
     await until(() => trafficReads.length === 4);
     staleEngine.handleNav({ state: 'inactive' });

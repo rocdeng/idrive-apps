@@ -199,7 +199,9 @@ function HudEngine(options) {
     this.cameraBlinkOn = true;
     this.cameraBlinkAt = null;
     this.maneuverKey = '';
+    this.maneuverParts = null;
     this.maneuverInitialM = null;
+    this.lastAlerts = null;
     this.generation = 0;
     this.validation = null;
     this.timer = null;
@@ -322,7 +324,9 @@ HudEngine.prototype.suspend = function() {
     this.nextNav = null;
     this.lastTrafficNav = null;
     this.maneuverKey = '';
+    this.maneuverParts = null;
     this.maneuverInitialM = null;
+    this.lastAlerts = null;
     this.generation++;
     this.validation = null;
     this.frame = null;
@@ -358,6 +362,7 @@ HudEngine.prototype.endNavigation = function(reason) {
         this.navRevision++;
         this.nextNav = null;
         this.maneuverKey = '';
+        this.maneuverParts = null;
         this.maneuverInitialM = null;
     }
     if (!this.idleReason && prev && this.arrivedHoldMs > 0) {
@@ -510,10 +515,20 @@ HudEngine.prototype.handleNav = function(rawState) {
     this.arrivedUntil = 0;
     this.lastNav = Date.now();
     var prevManeuverKey = this.maneuverKey;
+    var prevManeuverParts = this.maneuverParts;
+    var curManeuverParts = null;
     var maneuverChanged = false;
     if (state.state === 'navigating') {
-        var mKey = [state.maneuverId, state.direction, state.roundaboutExit, state.nextRoad, state.instruction].join('|');
+        curManeuverParts = {
+            id: state.maneuverId || '',
+            dir: state.direction || '',
+            exit: state.roundaboutExit === null ? '' : String(state.roundaboutExit),
+            road: state.nextRoad || '',
+            inst: state.instruction || ''
+        };
+        var mKey = [curManeuverParts.id, curManeuverParts.dir, curManeuverParts.exit, curManeuverParts.road, curManeuverParts.inst].join('|');
         maneuverChanged = !!prevManeuverKey && mKey !== prevManeuverKey;
+        this.maneuverParts = curManeuverParts;
         /* 当上游未提供初始路段距离时，按当前路口跟踪初始距离以驱动进度条。 */
         if (state.initialDistanceM === null && state.distanceM !== null) {
             if (mKey !== this.maneuverKey || this.maneuverInitialM === null || state.distanceM > this.maneuverInitialM) {
@@ -527,17 +542,29 @@ HudEngine.prototype.handleNav = function(rawState) {
         }
     }
     this.lastTrafficNav = state;
-    // 切入导航或切换路口时立即提交转向和距离，不等异步路名查询和投屏提醒识别。
+    // 切入导航或切换路口时立即提交转向和距离，不等异步路名查询和投屏提醒识别；
+    // 切换路口时同步带上上一次已确认的红绿灯/限速/电子眼与当前路名缓存，避免闪空。
     var enteringNav = state.state === 'navigating' && (!this.frame || this.lastState.state !== 'navigating');
     if (state.state === 'navigating' && (enteringNav || maneuverChanged)) {
-        this.draw(state);
-        if (this.frame && this.lastState === state) {
+        var immediateState = enteringNav ? state : this._applyAlerts(state, this.lastAlerts);
+        if (!enteringNav && !immediateState.currentRoad && this.lastState && this.lastState.state === 'navigating' && this.lastState.currentRoad) {
+            immediateState = Object.assign({}, immediateState, { currentRoad: this.lastState.currentRoad });
+        }
+        this.draw(immediateState);
+        if (this.frame && this.lastState === immediateState) {
             if (enteringNav) {
                 this.log.info('HUD navigation first frame: direction=' + (state.direction || 'unknown') +
                     ' distance=' + (state.distanceM === null ? 'unavailable' : 'available'));
             } else if (maneuverChanged) {
+                var changedFields = prevManeuverParts ? ['id', 'dir', 'exit', 'road', 'inst'].filter(function(k) {
+                    return prevManeuverParts[k] !== curManeuverParts[k];
+                }) : [];
                 this.log.info('HUD maneuver switched: direction=' + (state.direction || 'unknown') +
-                    ' distanceM=' + (state.distanceM === null ? 'unavailable' : state.distanceM));
+                    ' distanceM=' + (state.distanceM === null ? 'unavailable' : state.distanceM) +
+                    ' changed=' + (changedFields.join(',') || 'none') +
+                    ' id=' + (curManeuverParts.id || '-') +
+                    ' roadLen=' + curManeuverParts.road.length +
+                    ' instLen=' + curManeuverParts.inst.length);
             }
         }
     }
@@ -546,6 +573,25 @@ HudEngine.prototype.handleNav = function(rawState) {
         return;
     }
     this.readTraffic(state);
+};
+
+HudEngine.prototype._applyAlerts = function(state, alerts) {
+    if (!alerts) return state;
+    var out = Object.assign({}, state);
+    out.trafficLight = alerts.trafficLight;
+    if (Array.isArray(alerts.trafficLights) && alerts.trafficLights.length) {
+        out.trafficLights = alerts.trafficLights;
+    }
+    if (out.speedLimitKmh == null) out.speedLimitKmh = alerts.speedLimitKmh;
+    if (Array.isArray(alerts.lanes) && alerts.lanes.length) {
+        out.lanes = alerts.lanes;
+    }
+    // 有路段限速时，纯文字抓拍不占用限速牌。带数字的电子眼按原规则绘制。
+    if (alerts.speedCamera && (!alerts.speedCamera.textOnly || out.speedLimitKmh == null)) {
+        out.speedCamera = alerts.speedCamera;
+        out.cameraBlink = this.cameraBlinkOn;
+    }
+    return out;
 };
 
 HudEngine.prototype.readTraffic = function(state) {
@@ -558,6 +604,7 @@ HudEngine.prototype.readTraffic = function(state) {
         self.log.warn('traffic read error: ' + (err && err.message ? err.message : String(err)));
         return null;
     }).then(function(alerts) {
+        if (revision === self.navRevision) self.lastAlerts = alerts;
         if (revision !== self.navRevision || self.nextNav) return;
         // 识别结果只叠到这一帧，下一次从原始导航状态重新合并。
         state = Object.assign({}, state);
@@ -579,21 +626,7 @@ HudEngine.prototype.readTraffic = function(state) {
             state.currentRoad = road;
             state.lanes = lanes;
         }
-        if (alerts) {
-            state.trafficLight = alerts.trafficLight;
-            if (Array.isArray(alerts.trafficLights) && alerts.trafficLights.length) {
-                state.trafficLights = alerts.trafficLights;
-            }
-            if (state.speedLimitKmh == null) state.speedLimitKmh = alerts.speedLimitKmh;
-            if (screenLanes) {
-                state.lanes = screenLanes;
-            }
-            // 有路段限速时，纯文字抓拍不占用限速牌。带数字的电子眼按原规则绘制。
-            if (alerts.speedCamera && (!alerts.speedCamera.textOnly || state.speedLimitKmh == null)) {
-                state.speedCamera = alerts.speedCamera;
-                state.cameraBlink = self.cameraBlinkOn;
-            }
-        }
+        state = self._applyAlerts(state, alerts);
         self.draw(state);
     }).then(function() {
         self.navBusy = false;
