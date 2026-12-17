@@ -741,7 +741,9 @@ async function main() {
     control.patch = { path: '/tmp/unused-woc-simple.sock' };
     let reads = 0, stops = 0, input = () => Promise.resolve(reply);
     const outputs = [], publications = [];
+    let engineClock = 1000;
     const engine = new HudEngine({
+        clock: () => engineClock,
         traffic: { reset() {}, read: () => Promise.resolve(null) },
         outputFactory: (keepShown, onState) => {
             const output = { closed: false, setKeepShown: (keep) => { output.keepShown = keep; },
@@ -776,6 +778,7 @@ async function main() {
     const halfReply = { viewContent: [{ eventsInView: [{ intersection: { direction: 'LEFT',
         formattedDistance: { distance: '73', unit: { name: 'METER' } },
         description: { text: '前方左转' }, distanceToDestination: 3079 } }] }] };
+    engineClock += 3000;
     engine.handleNav(nav.fromBmw(halfReply));
     await until(() => !engine.navBusy && publications.length === 2);
     const barPx = Array.from(publications[1].frame.slice((422 * 800 + 370) * 4, (422 * 800 + 370) * 4 + 4));
@@ -997,8 +1000,8 @@ async function main() {
     assert.strictEqual(staleEngine.lastState.speedLimitKmh, 60, '立即重绘应保留上一次已确认的限速不闪空');
     assert.strictEqual(staleEngine.lastState.currentRoad, lateRoad, '立即重绘应保留当前路名不闪空');
     assert.strictEqual(staleFrames.length, 3, '切换路口立即推新帧');
-    assert(staleLogs.some((l) => l.includes('HUD maneuver switched: direction=left distanceM=320 changed=dir,road,inst id=- roadLen=4 instLen=4')),
-        '路口切换日志应记录具体变动字段及长度而不写路名原文');
+    assert(staleLogs.some((l) => l.includes('HUD maneuver switched: direction=left distanceM=320 changed=dir,dist+ id=- roadLen=4 instLen=4')),
+        '路口切换日志应记录实际触发原因及长度而不写路名原文');
     trafficReads[2](null);
     await until(() => trafficReads.length === 4);
     staleEngine.handleNav({ state: 'inactive' });
@@ -1006,6 +1009,87 @@ async function main() {
     await until(() => !staleEngine.navBusy);
     assert.deepStrictEqual(staleFrames, [true, true, true, false], '导航结束后迟到的识别结果不能重新显示画面');
     staleEngine.stop();
+
+    // 回归：路口切换判定忽略 maneuverId/instruction 与路名后补，正确捕获同方向距离突增、1 秒内骤减与环岛出口变化，
+    // 且过滤 1000m 以上整百步进、120km/h 正常行驶递减及小幅 GPS 抖动。
+    {
+        let swClock = 10000;
+        const swLogs = [];
+        const swEngine = new HudEngine({
+            log: { ...quiet, info: (s) => swLogs.push(s) },
+            clock: () => swClock,
+            nativeGuidance: null,
+            traffic: { reset() {}, read: () => Promise.resolve(null) },
+            outputFactory: () => ({ update() {}, close() {} })
+        });
+        swEngine.settings({ hud_simple: 1, hud: 0 });
+        const pushNav = async (dtMs, fields) => {
+            swClock += dtMs;
+            swEngine.handleNav(Object.assign({ state: 'navigating', direction: 'right', nextRoad: '', instruction: '前方右转' }, fields));
+            await until(() => !swEngine.navBusy);
+        };
+        const switches = () => swLogs.filter((l) => l.startsWith('HUD maneuver switched:'));
+
+        await pushNav(0, { maneuverId: '0:33', distanceM: 1400 });
+        // 同路口内仅 maneuverId 递增、1000m 以上 250ms 整百刻度递减（1400 -> 1300 -> 1200 -> 1100 -> 1000），均不误触发且进度条起点保持 1400m
+        await pushNav(250, { maneuverId: '0:34', distanceM: 1300 });
+        await pushNav(250, { maneuverId: '0:35', distanceM: 1200 });
+        await pushNav(250, { maneuverId: '0:36', distanceM: 1100 });
+        await pushNav(250, { maneuverId: '0:37', distanceM: 1000 });
+        // 120 km/h（33 m/s）正常高速递减与仅 instruction 文案变化、路名从空后补，均不误触发
+        await pushNav(1000, { maneuverId: '0:37', distanceM: 967, instruction: '即将右转', nextRoad: '深南大道' });
+        // 距离小幅 GPS 上漂（+5m）不误触发
+        await pushNav(250, { maneuverId: '0:38', distanceM: 972, nextRoad: '' });
+        assert.strictEqual(switches().length, 0, 'id 递增、1000m 整百步进、正常高速递减、文案变化、路名后补和小幅 GPS 抖动都不应误触发');
+        assert.strictEqual(swEngine.maneuverInitialM, 1400, '同路口途中进度条初始距离不应被误重置');
+
+        // 非空路名 -> 暂时为空 -> 另一非空路名：应触发 changed=road
+        await pushNav(250, { maneuverId: '0:39', distanceM: 965, nextRoad: '海滨南路' });
+        assert.strictEqual(switches().length, 1);
+        assert(switches()[0].includes('changed=road'), '非空路名变为另一非空路名应触发 road');
+        assert.strictEqual(swEngine.maneuverInitialM, 965);
+
+        // 同方向 1 秒内距离骤减（插队更近路口）：237 -> 22（73ms）与 119 -> 70（249ms）均应触发 dist-
+        await pushNav(30000, { maneuverId: '0:40', distanceM: 237, nextRoad: '海滨南路' });
+        await pushNav(73, { maneuverId: '0:41', distanceM: 22, nextRoad: '海滨南路' });
+        assert.strictEqual(switches().length, 2);
+        assert(switches()[1].includes('changed=dist-'), '73ms 内 237m -> 22m 应触发 dist-');
+        assert.strictEqual(swEngine.maneuverInitialM, 22);
+
+        // 同方向距离突增：22 -> 119（+97m）应触发 dist+
+        await pushNav(500, { maneuverId: '0:42', distanceM: 119, nextRoad: '海滨南路' });
+        assert.strictEqual(switches().length, 3);
+        assert(switches()[2].includes('changed=dist+'), '同方向距离突增应触发 dist+');
+        assert.strictEqual(swEngine.maneuverInitialM, 119);
+
+        // 249ms 内 119 -> 70（-49m）应触发 dist-
+        await pushNav(249, { maneuverId: '0:43', distanceM: 70, nextRoad: '海滨南路' });
+        assert.strictEqual(switches().length, 4);
+        assert(switches()[3].includes('changed=dist-'), '249ms 内 119m -> 70m 应触发 dist-');
+        assert.strictEqual(swEngine.maneuverInitialM, 70);
+
+        // 临近路口（<=10m）接连近路口：1m -> 20m（+19m >= 8m）应触发 dist+
+        await pushNav(5000, { maneuverId: '0:44', distanceM: 1, nextRoad: '海滨南路' });
+        await pushNav(250, { maneuverId: '0:45', distanceM: 20, nextRoad: '海滨南路' });
+        assert.strictEqual(switches().length, 5);
+        assert(switches()[4].includes('changed=dist+'), '临近路口 1m -> 20m 应触发 dist+');
+
+        // 1000m 以上 250ms 骤减 >= 200m（1400 -> 1100）应触发 dist-
+        await pushNav(250, { maneuverId: '0:46', distanceM: 1400, nextRoad: '海滨南路' });
+        assert.strictEqual(switches().length, 6);
+        await pushNav(250, { maneuverId: '0:47', distanceM: 1100, nextRoad: '海滨南路' });
+        assert.strictEqual(switches().length, 7);
+        assert(switches()[6].includes('changed=dist-'), '1000m 以上骤减 300m 应触发 dist-');
+
+        // 环岛出口变化应触发 exit
+        await pushNav(250, { direction: 'roundabout', roundaboutExit: 2, distanceM: 180, nextRoad: '' });
+        assert.strictEqual(switches().length, 8);
+        await pushNav(250, { direction: 'roundabout', roundaboutExit: 3, distanceM: 175, nextRoad: '' });
+        assert.strictEqual(switches().length, 9);
+        assert(switches()[8].includes('changed=exit'), '环岛出口编号变化应触发 exit');
+        swEngine.stop();
+        console.log('通过：路口切换规则忽略 id/文案/路名后补/整百步进与 GPS 抖动，准确识别方向/出口/路名/突增/骤减');
+    }
 
     let alerts = null, currentRoad = '', resetCount = 0;
     const cruiseFrames = [];

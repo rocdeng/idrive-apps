@@ -198,9 +198,10 @@ function HudEngine(options) {
     this.cameraBlinkIntervalMs = typeof o.cameraBlinkIntervalMs === 'number' ? o.cameraBlinkIntervalMs : CAMERA_BLINK_INTERVAL_MS;
     this.cameraBlinkOn = true;
     this.cameraBlinkAt = null;
-    this.maneuverKey = '';
     this.maneuverParts = null;
     this.maneuverInitialM = null;
+    this.maneuverLastM = null;
+    this.maneuverLastAt = 0;
     this.lastAlerts = null;
     this.generation = 0;
     this.validation = null;
@@ -323,9 +324,10 @@ HudEngine.prototype.suspend = function() {
     this.navRevision++;
     this.nextNav = null;
     this.lastTrafficNav = null;
-    this.maneuverKey = '';
     this.maneuverParts = null;
     this.maneuverInitialM = null;
+    this.maneuverLastM = null;
+    this.maneuverLastAt = 0;
     this.lastAlerts = null;
     this.generation++;
     this.validation = null;
@@ -361,9 +363,10 @@ HudEngine.prototype.endNavigation = function(reason) {
         this.lastTrafficNav = null;
         this.navRevision++;
         this.nextNav = null;
-        this.maneuverKey = '';
         this.maneuverParts = null;
         this.maneuverInitialM = null;
+        this.maneuverLastM = null;
+        this.maneuverLastAt = 0;
     }
     if (!this.idleReason && prev && this.arrivedHoldMs > 0) {
         if (prev.direction === 'arrive' || (prev.remainingDistanceM !== null && prev.remainingDistanceM <= ARRIVED_DISTANCE_M)) {
@@ -514,11 +517,12 @@ HudEngine.prototype.handleNav = function(rawState) {
     }
     this.arrivedUntil = 0;
     this.lastNav = Date.now();
-    var prevManeuverKey = this.maneuverKey;
     var prevManeuverParts = this.maneuverParts;
     var curManeuverParts = null;
+    var switchReasons = [];
     var maneuverChanged = false;
     if (state.state === 'navigating') {
+        var nowMs = this.clock();
         curManeuverParts = {
             id: state.maneuverId || '',
             dir: state.direction || '',
@@ -526,19 +530,51 @@ HudEngine.prototype.handleNav = function(rawState) {
             road: state.nextRoad || '',
             inst: state.instruction || ''
         };
-        var mKey = [curManeuverParts.id, curManeuverParts.dir, curManeuverParts.exit, curManeuverParts.road, curManeuverParts.inst].join('|');
-        maneuverChanged = !!prevManeuverKey && mKey !== prevManeuverKey;
+        if (prevManeuverParts) {
+            if (prevManeuverParts.dir !== curManeuverParts.dir) switchReasons.push('dir');
+            if (prevManeuverParts.exit !== curManeuverParts.exit) switchReasons.push('exit');
+            if (prevManeuverParts.road && curManeuverParts.road && prevManeuverParts.road !== curManeuverParts.road) {
+                switchReasons.push('road');
+            }
+            if (this.maneuverLastM !== null && state.distanceM !== null) {
+                var deltaM = state.distanceM - this.maneuverLastM;
+                var increaseThreshold = this.maneuverLastM <= 10 ? 8 : 10;
+                if (deltaM >= increaseThreshold) {
+                    switchReasons.push('dist+');
+                } else if (deltaM < 0) {
+                    var dropM = -deltaM;
+                    var dtMs = nowMs - this.maneuverLastAt;
+                    if (dtMs >= 0 && dtMs <= 1000) {
+                        var dtSec = dtMs / 1000;
+                        var suddenDrop = this.maneuverLastM >= 1000
+                            ? dropM >= 200
+                            : (dropM >= 40 && dropM > dtSec * 50 + 25);
+                        if (suddenDrop) switchReasons.push('dist-');
+                    }
+                }
+            }
+            maneuverChanged = switchReasons.length > 0;
+        }
+        // 同一路口中若某拍路名暂时为空，保留上次非空路名，避免“有→空→另一路名”漏判，同时“空→有”不误判。
+        if (!maneuverChanged && prevManeuverParts && !curManeuverParts.road && prevManeuverParts.road) {
+            curManeuverParts.road = prevManeuverParts.road;
+        }
         this.maneuverParts = curManeuverParts;
+        if (state.distanceM !== null) {
+            this.maneuverLastM = state.distanceM;
+            this.maneuverLastAt = nowMs;
+        } else if (maneuverChanged) {
+            this.maneuverLastM = null;
+            this.maneuverLastAt = 0;
+        }
         /* 当上游未提供初始路段距离时，按当前路口跟踪初始距离以驱动进度条。 */
         if (state.initialDistanceM === null && state.distanceM !== null) {
-            if (mKey !== this.maneuverKey || this.maneuverInitialM === null || state.distanceM > this.maneuverInitialM) {
-                this.maneuverKey = mKey;
+            if (maneuverChanged || this.maneuverInitialM === null || state.distanceM > this.maneuverInitialM) {
                 this.maneuverInitialM = state.distanceM;
             }
             if (this.maneuverInitialM > 0) state.initialDistanceM = this.maneuverInitialM;
-        } else {
-            this.maneuverKey = mKey;
-            if (maneuverChanged) this.maneuverInitialM = null;
+        } else if (maneuverChanged) {
+            this.maneuverInitialM = null;
         }
     }
     this.lastTrafficNav = state;
@@ -556,14 +592,11 @@ HudEngine.prototype.handleNav = function(rawState) {
                 this.log.info('HUD navigation first frame: direction=' + (state.direction || 'unknown') +
                     ' distance=' + (state.distanceM === null ? 'unavailable' : 'available'));
             } else if (maneuverChanged) {
-                var changedFields = prevManeuverParts ? ['id', 'dir', 'exit', 'road', 'inst'].filter(function(k) {
-                    return prevManeuverParts[k] !== curManeuverParts[k];
-                }) : [];
                 this.log.info('HUD maneuver switched: direction=' + (state.direction || 'unknown') +
                     ' distanceM=' + (state.distanceM === null ? 'unavailable' : state.distanceM) +
-                    ' changed=' + (changedFields.join(',') || 'none') +
+                    ' changed=' + switchReasons.join(',') +
                     ' id=' + (curManeuverParts.id || '-') +
-                    ' roadLen=' + curManeuverParts.road.length +
+                    ' roadLen=' + (state.nextRoad ? state.nextRoad.length : 0) +
                     ' instLen=' + curManeuverParts.inst.length);
             }
         }
