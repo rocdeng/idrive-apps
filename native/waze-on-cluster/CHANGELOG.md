@@ -2,6 +2,8 @@
 
 ## Unreleased
 
+## 0.16.15
+
 同步上游至 waze-on-cluster 0.16.9 / cluster-render 0.9.11：保存日志新增 `wifi-power.txt`，记录本次开机内 connman 开关 Wi-Fi/P2P 与 P2P 启动失败、Wi-Fi 芯片驱动故障首尾日志及车机网络上行抢占 Wi-Fi 记录，便于排查无线 CarPlay/Android Auto 断连；配套 cluster-render 0.9.11 在 iDrive 7 上支持仪表断联降级记忆（含重启持久化）、逐秒 TCP/心跳链路探针日志，以及仪表响应变慢时自动降速并随恢复提速。
 
 ## 0.16.14
