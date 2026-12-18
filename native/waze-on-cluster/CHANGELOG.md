@@ -2,6 +2,8 @@
 
 ## Unreleased
 
+同步上游至 waze-on-cluster 0.16.9 / cluster-render 0.9.11：保存日志新增 `wifi-power.txt`，记录本次开机内 connman 开关 Wi-Fi/P2P 与 P2P 启动失败、Wi-Fi 芯片驱动故障首尾日志及车机网络上行抢占 Wi-Fi 记录，便于排查无线 CarPlay/Android Auto 断连；配套 cluster-render 0.9.11 在 iDrive 7 上支持仪表断联降级记忆（含重启持久化）、逐秒 TCP/心跳链路探针日志，以及仪表响应变慢时自动降速并随恢复提速。
+
 ## 0.16.14
 
 简洁 HUD 电子眼与标志牌更新：重绘高分辨率矢量版百度地图监控摄像头图标，并统一全部风格（导航与巡航）限速牌与电子眼图标的圆形标志底座（外径、红圈比例与色值、白底完全一致）；新增百度投屏「被拍」（如「多人被拍」红绿灯/压实线/应急车道抓拍）识别模板，并修复 YUV420p 色度抽样下胶囊卡片 1px 弧边并入文字行导致的漏检；纯文字「被拍」/「抓拍」提醒在存在当前限速时也会覆盖限速牌位置闪烁提示（数字限速电子眼仍优先显示）。
@@ -320,6 +322,20 @@ CarPlay 导航时，如果车机导航接口未提供当前路名，简洁 HUD �
 简洁 HUD 通过宝马导航的独立路名接口显示当前道路。车机未提供路名时继续显示转向和距离。
 
 ## 上游版本历史
+## 0.16.9
+
+Save logs' wifi-power.txt also holds connman's errors when the car's P2P
+(wireless CarPlay and Android Auto) fails to start, and the Wi-Fi chip's
+failures: a hung or crashed chip, firmware that did not load, commands that
+timed out.
+
+## 0.16.8
+
+Save logs adds wifi-power.txt: connman's lines about powering the car's
+Wi-Fi and P2P on and off, and the Internet uplink's about taking and giving
+back the car's Wi-Fi, over the current boot. They show when the car switched
+its own Wi-Fi off just after starting it, which stops wireless CarPlay.
+
 ## 0.16.7
 
 While BMW's navigation guides a route of its own, the map is off on the
