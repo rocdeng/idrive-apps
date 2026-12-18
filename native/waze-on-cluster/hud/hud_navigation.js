@@ -63,7 +63,7 @@
         if (showsAlerts && camera) {
             if (Number.isInteger(camera.limitKmh) && camera.limitKmh > 0 && camera.limitKmh <= 199) {
                 speedCamera = { limitKmh: camera.limitKmh, distanceM: number(camera.distanceM) };
-            } else if (speedLimitKmh === null && camera.textOnly === true) {
+            } else if (camera.textOnly === true) {
                 speedCamera = { textOnly: true };
             }
         }

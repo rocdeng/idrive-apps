@@ -619,8 +619,8 @@ HudEngine.prototype._applyAlerts = function(state, alerts) {
     if (Array.isArray(alerts.lanes) && alerts.lanes.length) {
         out.lanes = alerts.lanes;
     }
-    // 有路段限速时，纯文字抓拍不占用限速牌。带数字的电子眼按原规则绘制。
-    if (alerts.speedCamera && (!alerts.speedCamera.textOnly || out.speedLimitKmh == null)) {
+    // 纯文字抓拍/被拍提醒可覆盖限速位闪烁；带数字的电子眼按原规则绘制。
+    if (alerts.speedCamera) {
         out.speedCamera = alerts.speedCamera;
         out.cameraBlink = this.cameraBlinkOn;
     }

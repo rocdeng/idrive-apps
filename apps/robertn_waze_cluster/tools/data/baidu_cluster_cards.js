@@ -73,9 +73,32 @@ const cameraText = require('zlib').inflateSync(Buffer.from(
     'IC0rTXJZLyYkIB8gJCEjJh0pLicmHyYoIiUgKyggLCQpIx4fIyclJCIeJB4iHiYlJRchJBcmISUsGCAhGSUZIRkgJh0UICEeJhEW' +
     'EhwPEiYdJqBfqeQ=', 'base64'));
 
+// 实际百度仪表画面中的「多人被拍」灰度裁样。只留文字一行，图标和距离都不在裁样内。
+const beipaiText = require('zlib').inflateSync(Buffer.from(
+    'eJxt1OtTE1cUAPD/AAiwyd1HQgiEhygxCPIIdFABUYjyKtQoRVEo9E19oHXsAEKnjhT1g6BYHx2VCiMCI1gHsGYzRBIgTFDCOyS8' +
+    'ElgjRGKigs5074LiB8+X7Nyc/e09u/ccgiBwHCdwQlJ4YD32afjLMvzgPziOEeH7Q3F6Cd98OscLRVEANh/PFwIAuIlH4lGEzeal' +
+    'XTgWRmAwHSNCLpnbd4eGij0+UtuUbZFcHAoYP6+nxAdS0v7rAbSEgmRN00aaEp4zFnuw2QjCTag4TOfS2fzYK5blSYWcrNvxkUo0' +
+    'aiQEIxGeuzRdid5R0t2FUw/3SXeGECBV968Y5fLE96dy+ATGRtxBQjkB9y/KajEPqDu755a00lUIx5NNPWGMhG3MP6mmKtOr1JpB' +
+    'B6XVPDktCswdfrw9cv/h0rHpisMFMgHi5spNoZM9E68NWcdPxe0oMkwf91qVCCJzYSCWYK53aSctr2drFBa50jbRPmw9K6vtXpyT' +
+    '1yup2UWraWa2OcjNzdUVPlZYoHvywED+cqpHfybgA4R7HHtt3stQ2OaTpeXds+fbnybs0dfF3RjLkSkMjsVhhc5QWVxcctWsCKEl' +
+    'FgveGJgVE3PZSpln6tL4TG2wap9ry29+9WQoFMXiyI6fWrXbUsZqpPflMb7RR/TKr7K7OyIRhBOvIzfRkosLnckTboo/0mgxqwZM' +
+    '1SEBAV4E89nEiuX3teIVCRWeNdy/MzhZUTWnvqi8HQLAl7qHobvVaxQt0RQRdaalb0rfeKF98W1fQ+O9Aj7zsr+enpkdSYaXKOBl' +
+    'DVHPJqjlV88ps9naEoXzZIPair+faWQREZGHRshNUKIpPPaRnqwqONpqMY4O6W2Om0IoCa7YG+4unBfCTeE7296+f35b/cquLDnZ' +
+    'tHA9MCL3BvXGMqifV8vlZI+VDHJZoTAvadqO9MpxW3PGzqSzltEM5iglDVPfZE7qkrkAoFEt1qWl5/Xa0UHFVnGN4VtBwbjt3UTl' +
+    'b9pFXY9GM2gjxR8ojBt+bsBimGxM8Mvsooq84VLgTXtz0Ia6l7eCUYDvHegyGnqNc63XDeVHR1vDQNrtBnNraLxKLfX3X5c+JF+j' +
+    'cEmtpiKzZl51ZcR83g+u+JRR41k4mqq1lAegQPzzQXXHsRpzddp/U5P673E23yet/4EoVtUhcXN1j+n/hMJ4EdG+wvS+JbuhhGlp' +
+    '30KT9Q8/AASFptnfRRjmEdVJRl+YLgwosy43hXMQBElmKGUUGwHbdWsUT7g+KDq/WvWCatwjgPV+cdk8X7We7n/gXTb1oj7JE0g6' +
+    'SRnZtz9f+dI2eiacbuAUmopRGatKS8uumhjK2Zl+w1vL7yoNCzZjw3cieLrRjXWOuT9FgAm/E6OO1mhU0qn6i3r6aMZ07dzwfMfx' +
+    'sIRiQ/OGGNU7h91udyxBytnZCU6O3vmJJ/8cTfRdOY4oP+9erjdYDY+Uyz94A8njjmryzlBbnpCbemu4KrXF8uKiYMvj3hPZ2dlF' +
+    '/c0imnKC1LoDB7eI/ZlBhWKwLN46LvgYmJCPon45h4K3hSeJcQQBvnHBwh+riyRs36x9AhaLJUhOwOGmnOiGo4Nh6BOEgc8E1FEO' +
+    'mw1HHAz6l4NyEFc3d6ZfXFgsRnIiVjqOqQ3AUfsZicPhrCpr4e5GzwKXlXCG5Tk5/Q9IqiuT', 'base64'));
+
 module.exports = {
     cameraText: card(75, 20, 443, 37, (rect) => {
         cameraText.forEach((v, i) => rect(i % 75, Math.floor(i / 75), 1, 1, [v, v, v]));
+    }),
+    beipaiText: card(75, 20, 443, 37, (rect) => {
+        beipaiText.forEach((v, i) => rect(i % 75, Math.floor(i / 75), 1, 1, [v, v, v]));
     }),
     vertical: card(80, 90, 510, 150, (rect, circle) => {
         circle(36, 31, 16, 12, RED, FACE);

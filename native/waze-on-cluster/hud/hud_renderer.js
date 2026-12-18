@@ -790,32 +790,36 @@
         return drawLimitSigns(probe, state, cx, 0, d, function() {});
     }
     function hasLimitSign(state) { return state.speedLimitKmh !== null || !!state.speedCamera; }
+    // 统一圆形交通标志牌底盘（限速牌、电子眼等共用）：相同外径、硬边红框（占半径 3/22，d=44 时为 3 单位）与纯白圆底。
+    var SIGN_RED = [229, 40, 45], SIGN_INK = [17, 17, 17], SIGN_RING_RATIO = 3 / 22;
+    function drawSignCircle(s, cx, cy, d) {
+        var r = safeH(d / 2), ring = r * SIGN_RING_RATIO;
+        var x0 = safeX(cx), y0 = safeY(cy);
+        for (var y = Math.floor(y0 - r - 1); y < Math.ceil(y0 + r + 1); y++) {
+            for (var x = Math.floor(x0 - r - 1); x < Math.ceil(x0 + r + 1); x++) {
+                var dist = Math.hypot(x + 0.5 - x0, y + 0.5 - y0);
+                var outer = Math.max(0, Math.min(1, r - dist + 0.5));
+                if (!outer) continue;
+                var inRing = Math.max(0, Math.min(1, dist - (r - ring) + 0.5));
+                s.pixel(x, y, WHITE, outer * (1 - inRing));
+                if (inRing) s.pixel(x, y, SIGN_RED, outer * inRing);
+            }
+        }
+    }
     function whiteSign(s) {
         return function(cx, cy, d, text) {
             if (text === null) drawCameraBadge(s, cx, cy, d);
-            else drawSpeedSignWhite(s, safeX(cx), safeY(cy), safeW(d), safeH(d), text);
+            else drawSpeedSignWhite(s, cx, cy, d, text);
         };
     }
-    // 百度地图风格电子眼图标：红圈白底 + 黑色斜向枪机监控摄像头（带左上小白点、右侧镜头罩与左下支架）。
+    // 百度地图风格高清矢量电子眼图标：复用统一标志牌红圈白底 + 32° 斜向枪机机身、窄缝镜头罩、分离梯形底座与细折角支架。
     function drawCameraBadge(s, cx, cy, d) {
-        var red = [229, 40, 45], black = [17, 17, 17];
-        var rx = safeW(d / 2), ry = safeH(d / 2), x0 = safeX(cx), y0 = safeY(cy), inner = 0.80;
-        var rad = Math.min(rx, ry);
-        for (var y = Math.floor(y0 - ry - 1); y < Math.ceil(y0 + ry + 1); y++) {
-            for (var x = Math.floor(x0 - rx - 1); x < Math.ceil(x0 + rx + 1); x++) {
-                var r = Math.hypot((x + 0.5 - x0) / rx, (y + 0.5 - y0) / ry);
-                var outer = Math.max(0, Math.min(1, (1 - r) * rad + 0.5));
-                if (!outer) continue;
-                var inRing = Math.max(0, Math.min(1, (r - inner) * rad + 0.5));
-                s.pixel(x, y, WHITE, outer * (1 - inRing));
-                if (inRing > 0) s.pixel(x, y, red, outer * inRing);
-            }
-        }
-        var ang = 28 * Math.PI / 180, ca = Math.cos(ang), sa = Math.sin(ang);
-        var bcx = cx + 0.015 * d, bcy = cy - 0.025 * d;
-        var sc = 1.22;
+        drawSignCircle(s, cx, cy, d);
+        var x0 = safeX(cx), y0 = safeY(cy), D = safeH(d);
+        var ang = 32 * Math.PI / 180, ca = Math.cos(ang), sa = Math.sin(ang);
+        var bcx = x0 + 0.01 * D, bcy = y0 - 0.032 * D, sc = 0.96;
         function pt(lx, ly) {
-            return [safeX(bcx + (lx * ca - ly * sa) * d * sc), safeY(bcy + (lx * sa + ly * ca) * d * sc)];
+            return [bcx + (lx * ca - ly * sa) * D * sc, bcy + (lx * sa + ly * ca) * D * sc];
         }
         function roundRect(x1, y1, x2, y2, cr) {
             var pts = [], corners = [
@@ -834,56 +838,45 @@
             return pts;
         }
         // 主机身
-        s.shape([roundRect(-0.215, -0.105, 0.145, 0.105, 0.038)], black);
-        // 右侧阶梯镜头罩（与机身留窄白缝）
-        s.shape([roundRect(0.172, -0.078, 0.235, 0.078, 0.018)], black);
-        // 左下斜向安装支架
+        s.shape([roundRect(-0.255, -0.122, 0.205, 0.122, 0.036)], SIGN_INK);
+        // 右侧细长镜头罩（与机身留窄白缝）
+        s.shape([roundRect(0.232, -0.090, 0.286, 0.090, 0.015)], SIGN_INK);
+        // 与机身分离的梯形底座
         s.shape([[
-            pt(-0.085, 0.095),
-            pt(0.01, 0.095),
-            [safeX(cx - 0.10 * d), safeY(cy + 0.24 * d)],
-            [safeX(cx - 0.25 * d), safeY(cy + 0.24 * d)],
-            [safeX(cx - 0.25 * d), safeY(cy + 0.18 * d)],
-            [safeX(cx - 0.135 * d), safeY(cy + 0.18 * d)]
-        ]], black);
+            pt(-0.115, 0.146),
+            pt(0.040, 0.146),
+            pt(-0.005, 0.205),
+            pt(-0.095, 0.205)
+        ]], SIGN_INK);
+        // 45° 斜向支撑杆与底部水平短脚
+        var m = pt(-0.055, 0.185);
+        var ex = x0 - 0.190 * D, ey = y0 + 0.205 * D;
+        var fx = x0 - 0.285 * D, fy = ey;
+        var t = 0.046 * D;
+        var dx = ex - m[0], dy = ey - m[1], ln = Math.hypot(dx, dy);
+        var nx = -dy / ln * (t / 2), ny = dx / ln * (t / 2);
+        s.shape([[
+            [m[0] + nx, m[1] + ny], [m[0] - nx, m[1] - ny],
+            [ex - nx, ey - ny], [ex + nx, ey + ny]
+        ]], SIGN_INK);
+        s.shape([[
+            [fx, fy - t / 2],
+            [ex + t * 0.28, fy - t / 2],
+            [ex + t * 0.08, fy + t / 2],
+            [fx, fy + t / 2]
+        ]], SIGN_INK);
         // 左上角白色指示点
         var dot = [];
         for (var k = 0; k < 16; k++) {
             var ka = k * Math.PI / 8;
-            dot.push(pt(-0.145 + 0.031 * Math.cos(ka), -0.038 + 0.031 * Math.sin(ka)));
+            dot.push(pt(-0.172 + 0.035 * Math.cos(ka), -0.042 + 0.035 * Math.sin(ka)));
         }
         s.shape([dot], WHITE);
     }
-    function drawSpeedSignWhite(s, cx, cy, w, h, limitStr) {
-        var rx = w / 2, ry = h / 2, inner = 0.77;
-        var red = [225, 42, 46];
-        for (var y = Math.floor(cy - ry); y < Math.ceil(cy + ry); y++) {
-            for (var x = Math.floor(cx - rx); x < Math.ceil(cx + rx); x++) {
-                var r = Math.hypot((x + 0.5 - cx) / rx, (y + 0.5 - cy) / ry);
-                if (r >= 1.06) continue;
-                var outerCov = Math.max(0, Math.min(1, (1 - r) * 8));
-                if (r <= inner) {
-                    s.pixel(x, y, WHITE, outerCov);
-                } else {
-                    var mix = Math.max(0, Math.min(1, (r - inner) * 10));
-                    var c = [
-                        WHITE[0] + (red[0] - WHITE[0]) * mix,
-                        WHITE[1] + (red[1] - WHITE[1]) * mix,
-                        WHITE[2] + (red[2] - WHITE[2]) * mix
-                    ];
-                    s.pixel(x, y, c, outerCov);
-                }
-            }
-        }
-        // 字号按 44 的牌设计，小牌（风格 1 顶栏 36）按比例缩小，大牌不放大。
-        var sz = (limitStr.length === 3 ? 17 : 21) * Math.min(1, w / safeW(44));
-        var fsz = safeFont(sz);
-        var bounds = Array.from(limitStr).reduce(function(b, ch) {
-            var g = s.font && s.font.glyph(ch);
-            return g ? [Math.min(b[0], g.y / 64), Math.max(b[1], g.y / 64 + g.h / (g.s || 64))] : b;
-        }, [Infinity, -Infinity]);
-        var mid = isFinite(bounds[0]) ? (bounds[0] + bounds[1]) / 2 : 0.5;
-        s.text(limitStr, cx - s.measure(limitStr, fsz) / 2, cy - mid * fsz, fsz, [18, 20, 24]);
+    function drawSpeedSignWhite(s, cx, cy, d, limitStr) {
+        drawSignCircle(s, cx, cy, d);
+        var fsz = safeFont((limitStr.length === 3 ? 17 : 21) * Math.min(1, d / 44));
+        s.text(limitStr, safeX(cx) - s.measure(limitStr, fsz) / 2, centeredTextY(s, limitStr, cy, fsz), fsz, SIGN_INK);
     }
     function drawGlowDot(s, cx, cy, w, h, color) {
         var rx = w / 2, ry = h / 2;
@@ -981,23 +974,12 @@
         }, 0);
         return safeY(bottom) - maxY * size;
     }
-    // 方案 D 的限速牌：硬边红圈，没有渐变。尺寸为安全区单位。
+    // 方案 D 的限速牌：复用统一标志牌底盘，加粗数字。尺寸为安全区单位。
     function drawSpeedSignD(s, cx, cy, d, limitStr) {
         if (limitStr === null) return drawCameraBadge(s, cx, cy, d);
-        var r = safeH(d / 2), ring = safeH(3), red = [229, 40, 45];
-        var x0 = safeX(cx), y0 = safeY(cy);
-        for (var y = Math.floor(y0 - r - 1); y < Math.ceil(y0 + r + 1); y++) {
-            for (var x = Math.floor(x0 - r - 1); x < Math.ceil(x0 + r + 1); x++) {
-                var dist = Math.hypot(x + 0.5 - x0, y + 0.5 - y0);
-                var outer = Math.max(0, Math.min(1, r - dist + 0.5));
-                if (!outer) continue;
-                var inRing = Math.max(0, Math.min(1, dist - (r - ring) + 0.5));
-                s.pixel(x, y, WHITE, outer * (1 - inRing));
-                if (inRing) s.pixel(x, y, red, outer * inRing);
-            }
-        }
+        drawSignCircle(s, cx, cy, d);
         var fsz = safeFont((limitStr.length === 3 ? 17 : 21) * Math.min(1, d / 44));
-        s.text(limitStr, x0 - s.measure(limitStr, fsz) / 2, centeredTextY(s, limitStr, cy, fsz), fsz, [17, 17, 17], 0, true);
+        s.text(limitStr, safeX(cx) - s.measure(limitStr, fsz) / 2, centeredTextY(s, limitStr, cy, fsz), fsz, SIGN_INK, 0, true);
     }
     // 方案 D 的车道线：2 单位宽，虚线暗灰 4 实 2.5 空，实线浅灰，y 84–131。
     function drawLaneBoundaryD(s, x, type) {

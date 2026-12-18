@@ -159,7 +159,7 @@ class HudTrafficReader {
             const signs = recognizeBaiduWhiteSigns(bytes, WIDTH, HEIGHT, 0);
             const limit = signs.signKmh !== null ? signs.signKmh : recognizeBaiduSpeedLimit(bytes, WIDTH, HEIGHT, 0);
             const camera = signs.cameraKmh !== null ? signs.cameraKmh :
-                limit === null && recognizeBaiduCameraText(bytes, WIDTH, HEIGHT, 0) ? 'text' : null;
+                recognizeBaiduCameraText(bytes, WIDTH, HEIGHT, 0) ? 'text' : null;
             let lanes = [];
             if (carlife) {
                 const strip = await this.readLaneStrip();

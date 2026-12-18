@@ -257,45 +257,60 @@ function recognizeBaiduWhiteSigns(pixels, width, height, channels = 3) {
     return { cameraKmh, cameraDistanceM: cameraKmh === null ? null : only(found.distance), signKmh: only(found.sign) };
 }
 
-// 从百度投屏卡片提取的「抓拍」两字，归一到 24×12 的二值模板。
-const CAMERA_TEXT = Buffer.from('040610e48718aee77dbee6c7a48686a48686aec6ffa7e4c69484869484849484c696604c', 'hex');
+// 从百度投屏卡片提取的「抓拍」「被拍」两字，归一到 24×12 的二值模板。
+const CAMERA_TEXTS = [
+    '040610e48718aee77dbee6c7a48686a48686aec6ffa7e4c69484869484849484c696604c', // 抓拍
+    '82c110fec718ffe7ffbce5c7bcc7c6fec7c77fe2fe7fe2c696c3c696c3c6fec6fe002000'  // 被拍
+].map(hex => Buffer.from(hex, 'hex'));
 
 function recognizeBaiduCameraText(pixels, width, height, channels = 3) {
     if (!validInput(pixels, width, height, channels)) return false;
     const image = imageOf(pixels, width, height, channels);
     const ink = new Uint8Array(width * height);
-    // 96 像素窄条每次移动 24 像素。生成二值图时，同时记录每个 24 像素块是否有笔画。
+    // 96 像素窄条每次移动 24 像素。生成二值图时，同时统计每个 24 像素块的白像素数，
+    // 避免卡片外圈 1 像素弧线在 YUV 采样下与文字行粘连。
     const step = 24, blocks = Math.ceil(width / step);
     const occupied = new Uint8Array(blocks * height);
     for (let y = 0; y < height; y++) {
         const offset = y * width;
         for (let b = 0, x = 0; b < blocks; b++) {
             const end = Math.min(x + step, width);
-            let hasInk = 0;
+            let count = 0;
             for (; x < end; x++) {
-                if (image.white(x, y)) ink[offset + x] = hasInk = 1;
+                if (image.white(x, y)) { ink[offset + x] = 1; count++; }
             }
-            occupied[y * blocks + b] = hasInk;
+            occupied[y * blocks + b] = count;
         }
     }
     const minHeight = 10, maxHeight = 26;
+    const sample = new Uint8Array(36);
     function matches(left, top, w, h) {
-        let leftErrors = 0, rightErrors = 0, dark = 0;
+        sample.fill(0);
+        let dark = 0;
         for (let y = 0; y < 12; y++) {
             const py = top + Math.floor((y + 0.5) * h / 12);
             for (let x = 0; x < 24; x++) {
                 const px = left + Math.floor((x + 0.5) * w / 24);
-                const lit = ink[py * width + px];
-                const expected = (CAMERA_TEXT[y * 3 + (x >> 3)] >> (x & 7)) & 1;
-                if (lit !== expected) {
-                    if (x < 12) leftErrors++;
-                    else rightErrors++;
-                    if (leftErrors > 32 || rightErrors > 32) return false;
-                }
-                if (!lit && image.dark(px, py)) dark++;
+                if (ink[py * width + px]) sample[y * 3 + (x >> 3)] |= 1 << (x & 7);
+                else if (image.dark(px, py)) dark++;
             }
         }
-        return leftErrors + rightErrors <= 57 && dark >= 90;
+        if (dark < 90) return false;
+        for (let t = 0; t < CAMERA_TEXTS.length; t++) {
+            const tpl = CAMERA_TEXTS[t];
+            let leftErrors = 0, rightErrors = 0;
+            for (let y = 0; y < 12; y++) {
+                const o = y * 3;
+                const d0 = sample[o] ^ tpl[o];
+                const d1 = sample[o + 1] ^ tpl[o + 1];
+                const d2 = sample[o + 2] ^ tpl[o + 2];
+                for (let b = d0 | ((d1 & 0x0f) << 8); b; b &= b - 1) leftErrors++;
+                for (let b = (d1 >> 4) | (d2 << 4); b; b &= b - 1) rightErrors++;
+                if (leftErrors > 32 || rightErrors > 32) break;
+            }
+            if (leftErrors <= 32 && rightErrors <= 32 && leftErrors + rightErrors <= 57) return true;
+        }
+        return false;
     }
     // 在重叠的窄条中按空白行切分文字，再用列投影找两个相邻汉字。
     // 与圆牌独立检测，即使整块限速牌被挡住也能识别。
@@ -305,10 +320,12 @@ function recognizeBaiduCameraText(pixels, width, height, channels = 3) {
         const span = Math.min(stripWidth, width - start);
         let top = -1;
         for (let y = 0; y <= height; y++) {
-            const offset = y * blocks;
-            let i = b;
-            if (y < height) while (i < end && !occupied[offset + i]) i++;
-            if (y < height && i < end) {
+            let rowInk = 0;
+            if (y < height) {
+                const offset = y * blocks;
+                for (let i = b; i < end; i++) rowInk += occupied[offset + i];
+            }
+            if (y < height && rowInk >= 2) {
                 if (top < 0) top = y;
                 continue;
             }

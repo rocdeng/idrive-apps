@@ -315,12 +315,15 @@ function testTrafficLightCards() {
     for (const [frame, expected] of [
         [frameOf(cards.cameraText), true],
         [compose([[cards.cameraText, 934, 391]]), true],
+        [frameOf(cards.beipaiText), true],
+        [compose([[cards.beipaiText, 934, 391]]), true],
         [frameOf(cards.cameraText, fill(58, 75, 0, 20, 30)), false],
+        [frameOf(cards.beipaiText, fill(58, 75, 0, 20, 30)), false],
         [frameOf(cards.camera, noDigits), false],
         [frameOf(cards.cruiseSign), false]
     ]) {
-        assert.strictEqual(recognizeBaiduCameraText(frame, W, H), expected, '抓拍文字独立识别（RGB）');
-        assert.strictEqual(recognizeBaiduCameraText(atlas(frame), W, H, 0), expected, '抓拍文字独立识别（车机图集）');
+        assert.strictEqual(recognizeBaiduCameraText(frame, W, H), expected, '抓拍/被拍文字独立识别（RGB）');
+        assert.strictEqual(recognizeBaiduCameraText(atlas(frame), W, H, 0), expected, '抓拍/被拍文字独立识别（车机图集）');
     }
     fixtures.label = label;
     return Object.assign(fixtures, { cards, compose, atlas });
@@ -450,9 +453,10 @@ async function testSpeedCameraReader(fixtures) {
         assert.strictEqual((await step(textOnly)).speedCamera, null, '仅有抓拍文字时第一帧不显示');
         assert.deepStrictEqual((await step(textOnly)).speedCamera, { textOnly: true }, '连续两帧读到抓拍文字也能提醒');
         const textAndLimit = fixtures.compose([[fixtures.cards.cameraText], [fixtures.cards.cruiseSign]]);
-        assert.strictEqual((await step(textAndLimit)).speedCamera, null, '出现限速牌后清除文字提醒');
-        assert.deepStrictEqual(await step(textAndLimit), { trafficLight: null, speedLimitKmh: 30, speedCamera: null }, '有单独限速牌时沿用原来的显示');
-        assert.strictEqual((await step(textOnly)).speedCamera, null, '数字和纯文字不能合在一起确认');
+        assert.deepStrictEqual((await step(textAndLimit)).speedCamera, { textOnly: true }, '出现单独限速牌时仍保留纯文字提醒');
+        assert.deepStrictEqual(await step(textAndLimit), { trafficLight: null, speedLimitKmh: 30, speedCamera: { textOnly: true } }, '有单独限速牌时同时保留纯文字电子眼提醒');
+        assert.strictEqual((await step(withCamera)).speedCamera, null, '数字和纯文字不能合在一起确认');
+        assert.strictEqual((await step(textOnly)).speedCamera, null, '从数字切回纯文字也需要重新两帧确认');
         assert.deepStrictEqual((await step(textOnly)).speedCamera, { textOnly: true });
         assert.strictEqual((await step(fixtures.compose([]))).speedCamera, null, '抓拍文字消失后立即清除');
         assert(logs.some((line) => line.startsWith('traffic frame: speed camera card text only')), '记录纯文字电子眼');
@@ -1226,7 +1230,7 @@ async function main() {
         const lastNavAt = camEngine.lastNav;
         cameraAlert = { textOnly: true };
         await camTick(500);
-        assert(!camEngine.lastState.speedCamera, '路段限速优先于纯抓拍文字');
+        assert.deepStrictEqual(camEngine.lastState.speedCamera, { textOnly: true }, '纯文字电子眼可覆盖路段限速');
         assert.strictEqual(camEngine.lastState.speedLimitKmh, 60);
         roadLimit = null;
         cameraAlert = null;
@@ -1306,11 +1310,10 @@ async function main() {
                 }
             }
             assert(added > 200 && removed === 0, '风格 ' + style + ' 相机图标亮灭时其他元素位置固定');
-            const onlyLimit = render({ ...scenario, speedLimitKmh: 60, speedCamera: null });
-            for (const phase of [true, false]) {
-                assert(onlyLimit.equals(render({ ...scenario, speedLimitKmh: 60, cameraBlink: phase })),
-                    '风格 ' + style + ' 车机限速优先，纯抓拍的两个相位都保留数字牌');
-            }
+            assert(badge.equals(render({ ...scenario, speedLimitKmh: 60, cameraBlink: true })),
+                '风格 ' + style + ' 有路段限速时纯文字电子眼亮相位覆盖限速位画摄像头');
+            assert(badgeOff.equals(render({ ...scenario, speedLimitKmh: 60, cameraBlink: false })),
+                '风格 ' + style + ' 有路段限速时纯文字电子眼灭相位同样覆盖限速位');
         }
     }
     // 巡航：小牌和外圈不侵入路名所在列，亮灭都不改变路名位置，距离在主牌上方。
