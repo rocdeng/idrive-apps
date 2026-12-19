@@ -5,6 +5,22 @@
 ## 0.7.3
 
 同步上游 0.7.2（PR #390）：BMW 原厂导航引导路线时，仪表与 HUD 投屏地图自动隐藏，状态显示「BMW 导航引导期间隐藏」，路线结束后自动恢复（需配套本次发布的 waze-on-cluster）。
+## 0.8.0
+
+**Turn card** is a drop-down of **Off**, **Below the arrow** and **At the
+top**.
+
+Android Auto's **Zoom** is a slider: to the left shows more map, to the
+right bigger text.
+
+CarPlay has **Cluster map colours**, a drop-down: **Dark** (the default)
+keeps the cluster map dark, as BMW has it, **Light** keeps it light, and
+**Auto** follows the car's day and night. Needs the waze-on-cluster released with it; with an older one the
+row is greyed.
+
+CarPlay has **Same Apple Maps view on both screens**, taken at the iPhone's
+next connection. If CarPlay keeps disconnecting with it, it turns itself off
+and the row under it says so.
 
 ## 0.7.2
 
