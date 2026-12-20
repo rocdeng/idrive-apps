@@ -146,9 +146,23 @@ class FakeRender extends LineServer {
         this.hudState = null;
         /* the HUD map kept shown over BMW's pop-ups (null: a tool without the field) */
         this.hudKeep = 0;
+        /* iDrive 8 (idrive8()): the cluster draws the map itself */
+        this.native = false;
+        this.hudStandard = 0;
         this.turnCard = 'top';   /* as shipped; null: a tool without the turn card */
+        this.carplayCard = undefined;   /* 0 or 1 where the phone can draw the card */
         this.turnCardBlocked = null;   /* the cluster setting that keeps the card empty: 'off' or 'assisted_driving_view' */
         this._showTimer = null;
+    }
+
+    /* iDrive 8's render: state native, the cluster always on, the turn box
+     * not held, the HUD's default 85 %, the HUD map as it is (hudState, else
+     * showing). */
+    idrive8() {
+        this.native = true;
+        this.guideDisabled = 1;
+        this.hudStandard = 85;
+        this._set('native', null, null, 'Shown by the cluster');
     }
 
     announce(state, reason) {
@@ -170,13 +184,16 @@ class FakeRender extends LineServer {
         const s = { ev: 'status', state: this.state, target: this.target, page: this.page, reason: this.reason };
         /* hud null: a tool without the HUD's fields (one refused by its head unit) */
         if (this.hud !== null) {
-            Object.assign(s, { cluster: this.cluster, hud: this.hud, hud_state: this.hud ? this.hudState || this.state : 'off',
+            const hudState = this.hudState || (this.native ? 'showing' : this.state);
+            Object.assign(s, { cluster: this.native ? 1 : this.cluster, hud: this.hud, hud_state: this.hud ? hudState : 'off',
                 hud_width_pct: this.hudWidth || 0, hud_x: this.hudX || 0, hud_y: this.hudY || 0 });
             if (this.hudFade !== null) s.hud_edge_fade_pct = this.hudFade || 0;
+            if (this.hudStandard) s.hud_standard_pct = this.hudStandard;
             if (this.hudKeep !== null) s.hud_keep_shown = this.hudKeep;
         }
         /* turnCard null: a tool without the turn card */
-        if (this.turnCard !== null && this.turnCard !== undefined) s.turn_card = this.turnCard;
+        if (this.turnCard !== null && this.turnCard !== undefined) s.turn_card = this.carplayCard ? 'off' : this.turnCard;
+        if (this.carplayCard !== undefined) s.carplay_card = this.carplayCard;
         if (this.turnCardBlocked) s.turn_card_blocked = this.turnCardBlocked;
         /* BMW's own route guides: the tool's feeds off, the settings kept */
         if (this.bmwRoute) Object.assign(s, { state: 'off', reason: '', hud_state: 'off', bmw_route: 1 });
@@ -212,7 +229,7 @@ class FakeRender extends LineServer {
             this.hide = msg.hide;
             this._broadcast(this._status());
         }
-        if (msg.cmd === 'cluster' && msg.on !== undefined) {
+        if (msg.cmd === 'cluster' && msg.on !== undefined && !(this.native && Number(msg.on) === 0)) {
             this.cluster = Number(msg.on);
             if (!this.statusDelayMs) this._broadcast(this._status());
         }
@@ -223,7 +240,12 @@ class FakeRender extends LineServer {
             }
         }
         if (msg.cmd === 'turn_card' && ['off', 'bottom', 'top'].indexOf(msg.mode) >= 0 && this.turnCard) {
+            if (this.carplayCard !== undefined) this.carplayCard = 0;
             this.turnCard = msg.mode;
+            this._broadcast(this._status());
+        }
+        if (msg.cmd === 'turn_card' && msg.mode === 'phone' && this.carplayCard !== undefined) {
+            this.carplayCard = 1;
             this._broadcast(this._status());
         }
         if (msg.cmd === 'maneuver') {
@@ -321,13 +343,16 @@ class FakePatch extends LineServer {
     }
 
     _status() {
-        return { ev: 'status', state: this.busy ? 'busy' : this.state, panel: this.panel,
+        const s = { ev: 'status', state: this.busy ? 'busy' : this.state, panel: this.panel,
             res: this.res, safe: this.safe, mapurl: this.mapurl, carplay: this.carplay, reason: this.reason,
             pending: this.pending, conflict: this.conflict, recovered: this.recovered, removed: this.removed, aa: this.aa,
             removable: this.removable !== null ? this.removable : this.pending === 'apply' || (!this.pending && ['patched', 'unknown', 'error'].includes(this.state)),
             busy: this.busy ? 'carplay' : this.aa.state === 'busy' ? 'aa' : this._rebooting ? 'restart' : null,
             restart: this.restart, wifi: this.wifi, own_settings: this._ownSettings(),
             ...(this.carplayView !== undefined ? { carplay_view: this.carplayView } : {}) };
+        /* undefined: a tool before map layouts (no field) */
+        if (this.layoutsPending !== undefined) s.layouts_pending = this.layoutsPending;
+        return s;
     }
 
     /* The preload's report changes, as patchd sends it: a status. */
@@ -381,6 +406,12 @@ class FakePatch extends LineServer {
         else this._send(socket, r);
         if (ownBefore !== null && ownBefore !== this._ownSettings()) setTimeout(() => this._broadcast(this._status()), this.statusDelayMs || 0);
         if (changed) this._broadcast({ ev: 'map-settings', settings: this.map });
+    }
+
+    /* A map layout waiting for the next phone connection, as patchd sends it: a status. */
+    setLayoutsPending(on) {
+        this.layoutsPending = on;
+        this._broadcast(this._status());
     }
 
     /* CarPlay's Wi-Fi band changes, as patchd sends it: a status. */

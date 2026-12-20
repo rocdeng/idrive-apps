@@ -5,6 +5,27 @@
 ## 0.7.3
 
 同步上游 0.7.2（PR #390）：BMW 原厂导航引导路线时，仪表与 HUD 投屏地图自动隐藏，状态显示「BMW 导航引导期间隐藏」，路线结束后自动恢复（需配套本次发布的 waze-on-cluster）。
+## 0.10.1
+
+On iDrive 8, choose Cluster or Cluster and HUD for CarPlay. Size and
+position apply to the experimental HUD map. BMW controls the cluster.
+
+## 0.10.0
+
+Highlight a setting to see an illustration and a short explanation beside it.
+**Show on**, **Turn card** and **Cluster map colours** open in place so you
+can preview each choice before applying it.
+
+## 0.9.1
+
+On supported CarPlay setups, choose **Turn card → From map app (CarPlay)**
+to give your iPhone more room and let the map app show its own directions.
+
+## 0.9.0
+
+While a map layout an app installed waits for your phone to connect again,
+the General section shows **Map layouts: Applies at next phone connection**.
+
 ## 0.8.0
 
 **Turn card** is a drop-down of **Off**, **Below the arrow** and **At the

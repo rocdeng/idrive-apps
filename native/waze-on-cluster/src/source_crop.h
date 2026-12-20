@@ -31,7 +31,7 @@ struct SourceCrop {
     Rule rules[kMaxRules] = {};
     size_t count = 0;
 
-    bool enabled() const { return count != 0; }
+    bool enabled() const { return count != 0 || seq_w != 0; }
     const Rule *find(uint32_t sw, uint32_t sh) const
     {
         for (size_t i = 0; i < count; ++i)
@@ -39,7 +39,56 @@ struct SourceCrop {
                 return &rules[i];
         return nullptr;
     }
-    bool applies(uint32_t sw, uint32_t sh) const { return find(sw, sh) != nullptr; }
+    bool lookup(uint32_t sw, uint32_t sh, Rule *out) const
+    {
+        if (const Rule *r = find(sw, sh)) {
+            if (out)
+                *out = *r;
+            return true;
+        }
+        if (count == 0 && seq_w != 0 && seq_w == sw && seq_h == sh) {
+            if (out) {
+                out->seq_w = seq_w;
+                out->seq_h = seq_h;
+                out->x = x;
+                out->y = y;
+                out->w = w;
+                out->h = h;
+                out->auto_crop = false;
+            }
+            return true;
+        }
+        return false;
+    }
+    bool applies(uint32_t sw, uint32_t sh) const { return lookup(sw, sh, nullptr); }
+};
+
+/* The part of a layout's picture the HUD shows (layout_state.h "hud"), in
+ * the picture's pixels; w 0: all of it. */
+struct HudPart {
+    uint32_t x = 0, y = 0, w = 0, h = 0;
+
+    bool set() const { return w != 0; }
+    bool operator==(const HudPart &o) const { return x == o.x && y == o.y && w == o.w && h == o.h; }
+    bool operator!=(const HudPart &o) const { return !(*this == o); }
+};
+
+/* A layout of the phone's stream (layout_state.h): the part of a picture of
+ * crop's size (crop.seq_w x crop.seq_h) that becomes the map, made at
+ * out_w x out_h, and of that the part the HUD shows. Unset (crop unset):
+ * none. */
+struct LayoutCrop {
+    SourceCrop crop;
+    uint32_t out_w = 0, out_h = 0;
+    HudPart hud;
+
+    bool set() const { return crop.enabled(); }
+    bool operator==(const LayoutCrop &o) const
+    {
+        return crop.seq_w == o.crop.seq_w && crop.seq_h == o.crop.seq_h && crop.x == o.crop.x && crop.y == o.crop.y &&
+               crop.w == o.crop.w && crop.h == o.crop.h && out_w == o.out_w && out_h == o.out_h && hud == o.hud;
+    }
+    bool operator!=(const LayoutCrop &o) const { return !(*this == o); }
 };
 
 inline const char *parse_one_source_crop(const std::string &text, SourceCrop::Rule *out)
@@ -179,13 +228,13 @@ inline const char *parse_source_crop(const std::string &text, SourceCrop *out)
 template <typename T>
 inline bool crop_picture(const SourceCrop &c, T *x, T *y, T *w, T *h)
 {
-    const SourceCrop::Rule *r = c.find((uint32_t)*w, (uint32_t)*h);
-    if (!r)
+    SourceCrop::Rule r;
+    if (!c.lookup((uint32_t)*w, (uint32_t)*h, &r))
         return false;
-    *x = (T)(*x + r->x);
-    *y = (T)(*y + r->y);
-    *w = (T)r->w;
-    *h = (T)r->h;
+    *x = (T)(*x + r.x);
+    *y = (T)(*y + r.y);
+    *w = (T)r.w;
+    *h = (T)r.h;
     return true;
 }
 
