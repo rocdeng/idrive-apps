@@ -47,7 +47,6 @@ const TURN_CARD_HINT_NAME = 'wocTurnCardHint';
 const HEAD_GENERAL_NAME = 'wocHeadGeneral';
 const HEAD_HUD_NAME = 'wocHeadHud';
 const HUD_NAME = 'wocHud';
-const HUD_VALIDATION_NAME = 'wocHudValidation';
 const HUD_KEEP_NAME = 'wocHudKeep';
 const SHOW_ON_NAME = 'wocShowOn';
 const PROFILE_NAME = 'wocProfile';
@@ -202,7 +201,7 @@ class WazeClusterApp extends OnlineApp {
                 LOGS_NAME, LOGS_SAVE, LOGS_STATUS, LOGS_PREVIEW, LOGS_URL], LOGS_ROW_NAMES);
         if (!this._id8()) {
             names.push(PREVIEW_NAME, CP_TURN_CARD_NAME, CARLIFE_STATUS_NAME, CARLIFE_ENABLE_NAME, CARLIFE_DISABLE_NAME,
-                HUD_VALIDATION_NAME, HUD_FADE_NAME, HUD_FONT_NAME, HUD_STYLE_NAME);
+                HUD_FADE_NAME, HUD_FONT_NAME, HUD_STYLE_NAME);
         }
         names.forEach((name) => { this._components[name] = rhmi.getByName(name); });
         const missing = names.filter((name) => !this._components[name]);
@@ -240,10 +239,6 @@ class WazeClusterApp extends OnlineApp {
             delete this._written[`selected:${HUD_KEEP_NAME}`];
             this._control.toggleHudKeep();
             this._render();
-        });
-        if (!this._id8()) this._bind(HUD_VALIDATION_NAME, () => {
-            if (this._simpleHud.validation) this._simpleHud.stopValidation();
-            else this._simpleHud.startValidation();
         });
         this._bind(PROFILE_NAME, () => {
             /* as for the turn box: patchd's answer decides the tick */
@@ -696,11 +691,6 @@ class WazeClusterApp extends OnlineApp {
         this._write(TURN_CARD_HINT_NAME, cardHint);
         this._setVisibleComp(TURN_CARD_HINT_NAME, cardHint !== '');
         this._write(HUD_NAME, c.hudText());
-        const validation = this._simpleHud.validationProgress();
-        if (!this._id8()) {
-            this._write(HUD_VALIDATION_NAME, validation ? t('Stop HUD validation ({0}/{1})', validation[0], validation[1]) : t('Run HUD validation (parked)'));
-            this._setEnabled(HUD_VALIDATION_NAME, this._simpleHud.enabled && !this._simpleHud.suspended);
-        }
         this._write(HUD_KEEP_NAME, t("Keep HUD map over BMW's pop-ups"));
         this._setSelected(HUD_KEEP_NAME, c.hudKeepShown() === true);
         this._setEnabled(HUD_KEEP_NAME, c.canKeepHud());
@@ -730,7 +720,7 @@ class WazeClusterApp extends OnlineApp {
     _hint(name) {
         const c = this._control;
         if (name.startsWith('wocHud')) {
-            const simpleOnly = name === HUD_VALIDATION_NAME || name === HUD_FONT_NAME || name === HUD_STYLE_NAME;
+            const simpleOnly = name === HUD_FONT_NAME || name === HUD_STYLE_NAME;
             const simple = c.shownOn() === 'simple';
             if (!simpleOnly && c.hudOn() === false && (!simple || name === HUD_FADE_NAME)) {
                 return HINTS.hud;

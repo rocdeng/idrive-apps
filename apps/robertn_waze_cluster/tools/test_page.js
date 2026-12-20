@@ -267,7 +267,7 @@ async function main() {
     assert.deepStrictEqual(main.map(([id, type, name, text]) => (type === 'title' ? name : `${name} ${text}`)), [
         'wocTitle',
         'wocHeadGeneral General', 'wocShowOn Show on: Cluster', 'wocProfile Own settings for this driver', 'wocProfileStatus ', 'wocMap Cluster map: Off', 'wocLayoutsPending ', "wocGuide Hide BMW's turn box", 'wocTurnCard Turn card: Off', 'wocTurnCardCp Turn card: Off', 'wocTurnCardShow Show an example', 'wocTurnCardHint ', 'wocLogs Logs',
-        'wocHeadHud Head-up display', 'wocHud HUD map: \u2014', 'wocHudValidation Run HUD validation (parked)', "wocHudKeep Keep HUD map over BMW's pop-ups", 'wocHudSize Size: \u2014', 'wocHudFade HUD edge fade', 'wocHudFont HUD text size', 'wocHudStyle HUD style', 'wocHudPos Position: \u2014', 'wocHudLeft Move left',
+        'wocHeadHud Head-up display', 'wocHud HUD map: \u2014', "wocHudKeep Keep HUD map over BMW's pop-ups", 'wocHudSize Size: \u2014', 'wocHudFade HUD edge fade', 'wocHudFont HUD text size', 'wocHudStyle HUD style', 'wocHudPos Position: \u2014', 'wocHudLeft Move left',
         'wocHudRight Move right', 'wocHudUp Move up', 'wocHudDown Move down', 'wocHudCentre Centre',
         'wocHeadCarPlay CarPlay', 'wocStatus Status: Connecting…', 'wocEnable Patch', 'wocDisable Remove patch', 'wocCpColours Cluster map colours: Auto',
         'wocCpSameView Same Apple Maps view on both screens', 'wocCpSameViewOff ', 'wocWifi ', 'wocWifiHint ',
@@ -396,7 +396,7 @@ async function main() {
             const row = byName[name];
             if (!row.visible) continue;
             const selection = item.choices ? item.choices[row.cells.SelectedItem] : item;
-            const caption = name.startsWith('wocHud') && !['wocHudValidation', 'wocHudFont', 'wocHudStyle'].includes(name) ? HINTS.hud
+            const caption = name.startsWith('wocHud') && !['wocHudFont', 'wocHudStyle'].includes(name) ? HINTS.hud
                 : name.startsWith('wocCp') ? HINTS.carplay
                 : ['wocAaZoom', 'wocAaCard'].includes(name) ? HINTS.aaPatch : selection.text;
             row.emit('focus', item.choices ? { row: 0xffffffff } : { value: 1 });
@@ -435,7 +435,7 @@ async function main() {
         const bound = logs.filter((l) => l.startsWith('info: BIND OK: ')).map((l) => l.split(' ')[3]).sort();
         assert.deepStrictEqual(bound, ['wocAaCard', 'wocAaDisable', 'wocAaEnable', 'wocCapture', 'wocCarLifeDisable', 'wocCarLifeEnable', 'wocCpSameView', 'wocDisable', 'wocEnable',
             'wocGuide', 'wocHudCentre', 'wocHudDown', 'wocHudFade', 'wocHudFont', 'wocHudKeep', 'wocHudLeft', 'wocHudRight', 'wocHudStyle', 'wocHudUp', 'wocLogs', 'wocLogsSave', 'wocProfile',
-            'wocHudValidation', 'wocRestart', 'wocTurnCardShow'].sort(),
+            'wocRestart', 'wocTurnCardShow'].sort(),
             'bound buttons and checkbox');
         assert.strictEqual(byName.wocRestart.visible, false, 'restart button hidden while the map shows');
         assert.strictEqual(rhmi.handles.size, 0, 'no QR PNG generated before the Logs page opens');
@@ -717,28 +717,6 @@ async function main() {
         simpleKeep.press();
         await until('简洁 HUD 恢复让位', () => !simpleKeep.selected &&
             patch.map.hud_keep_shown === 0 && simpleKeepSettings[simpleKeepSettings.length - 1] === false);
-        const validationButton = byName.wocHudValidation;
-        assert.strictEqual(validationButton.enabled, true);
-        speed = 25;
-        validationButton.press();
-        await sleep(400);
-        assert(!OnlineApp.instance._simpleHud.validation, '车辆移动时不能启动停车验证');
-        speed = 0;
-        parkingBrake = 1;
-        await sleep(450);
-        validationButton.press();
-        await until('验证按钮启动并显示进度', () => /^Stop HUD validation \(1\//.test(validationButton.text));
-        const validationReads = navigationReads;
-        await sleep(550);
-        assert.strictEqual(navigationReads, validationReads, '验证时停用真实导航查询');
-        byName.ST_OnlineApps_WazeCluster.emit('visible', { visible: false });
-        await until('验证模式隐藏页面释放控制连接', () => !OnlineApp.instance._visible && render._clients.size === 0 && patch._clients.size === 1);
-        assert(OnlineApp.instance._simpleHud.validation, '后台继续完成当前验证');
-        assert.strictEqual(navigationReads, validationReads);
-        byName.ST_OnlineApps_WazeCluster.emit('visible', { visible: true });
-        await until('返回验证菜单', () => OnlineApp.instance._visible && render._clients.size > 0);
-        parkingBrake = 0;
-        await until('松开驻车制动后停止验证并恢复真实数据', () => validationButton.text === 'Run HUD validation (parked)' && navigationReads > validationReads);
         const inactiveAtSimple = inactiveReports;
         byName.ST_OnlineApps_WazeCluster.emit('visible', { visible: false });
         await until('简洁模式页面隐藏', () => OnlineApp.instance._visible === false);
@@ -760,7 +738,6 @@ async function main() {
         await sleep(450);
         showOn.pick(0);
         await until('离开简洁模式', () => patch.map.hud_simple === 0 && showOn.shown() === 'Show on: Cluster');
-        assert.strictEqual(validationButton.enabled, false, '普通视频 HUD 模式不能启动验证');
         assert.strictEqual(simpleFrames[simpleFrames.length - 1].visible, false, '切回地图释放简洁图层');
         const stoppedReads = navigationReads;
         await sleep(450);

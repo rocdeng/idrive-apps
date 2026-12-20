@@ -269,6 +269,9 @@ jobs:
             release]
     if: always()
     runs-on: ubuntu-24.04
+    permissions:
+      contents: read
+      statuses: write
     steps:
       - env:
           RESULTS: ${{ join(needs.*.result, ' ') }}
@@ -277,3 +280,27 @@ jobs:
           for r in $RESULTS; do
             case $r in success|skipped) ;; *) exit 1 ;; esac
           done
+      - if: github.event_name == 'push' && github.ref == 'refs/heads/main'
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          fetch-depth: 0
+          persist-credentials: false
+      - if: github.event_name == 'push' && github.ref == 'refs/heads/main'
+        uses: actions/setup-node@949feb2413d6458794dcd2491c4babbbce0c15c1 # v7.1.0
+        with:
+          node-version: 22.12.0
+      - name: Post release-check/waze-on-cluster status
+        if: github.event_name == 'push' && github.ref == 'refs/heads/main'
+        env:
+          GH_TOKEN: ${{ github.token }}
+          REPO: ${{ github.repository }}
+          RUN_URL: ${{ github.server_url }}/${{ github.repository }}/actions/runs/${{ github.run_id }}
+        run: |
+          src=$(node -e "const r = require('./release/release.js'); console.log(r.sourceCommit(r.components().find((c) => c.id === 'waze-on-cluster')))")
+          test -n "$src"
+          echo "Posting release-check/waze-on-cluster=success on $src"
+          gh api "repos/$REPO/statuses/$src" \
+            -f state=success \
+            -f context=release-check/waze-on-cluster \
+            -f description="Test workflow passed on main" \
+            -f target_url="$RUN_URL"

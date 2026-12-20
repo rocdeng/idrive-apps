@@ -114,16 +114,6 @@ def draw_preview(name):
                 x = 478 + dx
                 line(x, 268, x, 240, colour=col, width=7)
                 line(x - 10, 250, x, 240, x + 10, 250, colour=col, width=6)
-        elif name == 'hud-validation':
-            # Calibration corner brackets + verification checkmark + scene progress dots
-            for sx in (-1, 1):
-                for sy in (-1, 1):
-                    cx, cy = 478 + sx * 124, 204 + sy * 72
-                    line(cx, cy - sy * 26, cx, cy, cx - sx * 26, cy, colour=DIM, width=6)
-            circle(478, 194, 46, RED, PANEL, 7)
-            line(456, 194, 472, 211, 503, 177, width=9)
-            for dx, col in ((-32, RED), (0, DIM), (32, DIM)):
-                circle(478 + dx, 262, 7, col, col, 1)
         elif name == 'hud-fade':
             # HUD map with soft feathered edge frames fading outward
             route(478, 210, 208, 138)
@@ -201,7 +191,9 @@ def draw_preview(name):
         arrow(385, 210, 90, 0)
         route(628, 210, 250, 175)
         if name == 'phone-unpatch':
-            line(500, 324, 756, 96, colour=RED, width=11)
+            circle(628, 210, 63, PANEL, PANEL, 1)
+            circle(628, 210, 52, RED, PANEL, 10)
+            line(591, 173, 665, 247, colour=RED, width=10)
     elif name in ('day', 'night', 'auto'):
         if name == 'auto':
             route(345, 210, 244, 191, True)
@@ -229,7 +221,7 @@ def draw_preview(name):
 # Supersample the strokes. A small palette keeps the shipped PNGs compact.
 import sys
 ALL = ('both cluster hud off profile turn-box card-off card-bottom card-top card-carplay example logs '
-       'hud-simple hud-validation hud-keep hud-size hud-fade hud-font hud-style '
+       'hud-simple hud-keep hud-size hud-fade hud-font hud-style '
        'hud-left hud-right hud-up hud-down hud-centre phone-patch phone-unpatch '
        'day night auto same-view zoom phone-card restart').split()
 for name in (sys.argv[1:] or ALL):

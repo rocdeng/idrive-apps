@@ -34,7 +34,6 @@ const MAIN = {
     }),
     wocTurnCardShow: { image: 'example', text: 'Preview a turn on the cluster for 10 seconds to check the card position.' },
     wocLogs: { image: 'logs', text: 'Save a report to help diagnose a map problem, then download it on your phone.' },
-    wocHudValidation: { image: 'hud-validation', text: 'Cycle test scenes on the HUD while parked to check arrows, lanes and layout.' },
     wocHudKeep: { image: 'hud-keep', text: 'Leave this off to make room for calls, lists and alerts on the windscreen.' },
     wocHudSize: { image: 'hud-size', text: 'Set the map width to 30–85% of the HUD. The map resizes as you adjust it.' },
     wocHudFade: { image: 'hud-fade', text: 'Soften the edges of the HUD video map so it blends into the windscreen.' },
