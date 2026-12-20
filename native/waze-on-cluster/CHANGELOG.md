@@ -2,6 +2,8 @@
 
 ## Unreleased
 
+## 0.18.6
+
 同步上游至 waze-on-cluster 0.18.5：支持 CarPlay 仪表盘地图颜色切换（自动/浅色/深色）、两块屏幕显示相同 Apple Maps 视图、CarPlay/Android Auto 动态地图布局切换与 CarPlay 原生地图转向卡片安全区切换、断流自动请求恢复画面、转向卡片跟随 iDrive 12/24 小时制、iDrive 8 实验性 HUD 地图及更快的兼容性检测；保留本 fork 的 CarLife 仪表投屏与封面防闪烁、简洁 HUD 模式、普通 HUD 边缘羽化及转向卡片默认关闭。
 
 ## 0.16.15

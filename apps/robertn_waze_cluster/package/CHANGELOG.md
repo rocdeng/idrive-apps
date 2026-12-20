@@ -2,6 +2,8 @@
 
 ## Unreleased
 
+## 0.10.2
+
 同步上游至 robertn_waze_cluster 0.10.1：新增设置项原生预览图与就地展开列表、CarPlay 仪表盘地图颜色与同屏 Apple Maps 视图开关、转向卡片「由地图应用显示（CarPlay）」选项、Android Auto 缩放滑块、地图布局待生效提示及 iDrive 8 HUD 地图控制。
 
 本 fork 调整：为简洁 HUD、边缘羽化、HUD 字号、HUD 风格补齐原生预览图，将关闭投屏预览图替换为红色禁止符号，为 CarLife 开关接入预览说明；移除主页面中的「开始 HUD 验证（停车时使用）」按钮（离线回归测试保留在代码库中）。
