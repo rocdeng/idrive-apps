@@ -1186,10 +1186,11 @@ async function main() {
             if (withLanes[p] === 255 && withLanes[p + 1] === 255 && withLanes[p + 2] === 255 && withLanes[p + 3] === 255) roadTop = Math.min(roadTop, y);
         }
         assert(laneBottom > 0 && laneBottom < roadTop, '巡航车道在底栏路名上方独立居中');
-        // 投屏帧断了，但车机还有车道：照样显示车道。
+        // 投屏帧断了，但车机还有车道：照样显示车道和车机当前路名。
         cruiseAlerts = null;
         await tick();
         assert.strictEqual(lanesEngine.lastState.lanes.length, 3, '没有投屏帧时仍显示车机车道');
+        assert.strictEqual(lanesEngine.lastState.currentRoad, '情侣北路', '没有投屏帧但有车机车道时仍显示当前路名');
         assert.notStrictEqual(frames[frames.length - 1], null);
         laneRow = { lanes: [{ directionToFollow: 'NONE' }, { directionToFollow: 'NONE' }] };
         await tick();

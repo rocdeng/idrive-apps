@@ -647,11 +647,10 @@ HudEngine.prototype.readTraffic = function(state) {
         }
         var screenLanes = alerts && Array.isArray(alerts.lanes) && alerts.lanes.length ? alerts.lanes : null;
         if (state.state === 'cruising') {
-            // 路名来自车机。投屏帧只是过期时读取器给的是三项为空的结果，路名照常显示；
-            // 投屏没了（null）时巡航 HUD 和以前一样收起。
-            var road = alerts && guidance && guidance.currentRoad ? guidance.currentRoad() : '';
             // 导航界面截取到车道时优先使用，避免车机自身车道数据更新滞后；无截取车道时再回退车机车道。
             var lanes = screenLanes || self.cruiseLanes();
+            // 路名来自车机：有投屏帧或有车机巡航车道时照常查询显示；投屏没了（null）且无车道时整体收起。
+            var road = (alerts || lanes.length) && guidance && guidance.currentRoad ? guidance.currentRoad() : '';
             if (!lanes.length && (!alerts || (!road && !alerts.trafficLight && alerts.speedLimitKmh == null && !alerts.speedCamera))) {
                 self.hide(self.idleReason ? 'unavailable' : 'waiting', self.idleReason);
                 return;
