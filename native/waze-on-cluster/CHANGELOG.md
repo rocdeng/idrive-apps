@@ -2,6 +2,8 @@
 
 ## Unreleased
 
+## 0.19.1
+
 同步上游至 waze-on-cluster 0.19.1：支持 iDrive 7 转向卡片大小调节（75%–150%），串行化 CarPlay 视图上报并在频繁断连自动关闭同屏视图时保持状态完整，优化 Android Auto 显示配置校验复用；保留本 fork 的 CarLife、简洁 HUD 及默认关闭的 CarPlay 多布局开关。
 
 ## 0.18.8

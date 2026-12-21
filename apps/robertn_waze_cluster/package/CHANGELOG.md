@@ -2,6 +2,8 @@
 
 ## Unreleased
 
+## 0.11.0
+
 同步上游至 robertn_waze_cluster 0.11.0：新增 iDrive 7 仪表转向卡片大小滑块（75%–150%），无引导时拖动自动展示示例；并将 iDrive 7 的 CarLife 状态与「开启 / 关闭」控件样式统一为与 CarPlay / Android Auto 一致的多行布局（需配套本次发布的 waze-on-cluster）。
 
 ## 0.10.3
