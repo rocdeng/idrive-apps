@@ -179,6 +179,8 @@
     "Adjust the text size used in HUD simple mode.": "HUDシンプルモードの文字サイズを調整します。",
     "Switch between three layouts for HUD simple mode.": "HUDシンプルモードの3種類のレイアウトを切り替えます。",
     "Enable the CarLife map on the cluster. Restart iDrive if prompted.": "メーターにCarLife地図を表示します。案内が出たらiDriveを再起動します。",
-    "The CarLife map stays off after updates until you turn it on again.": "更新後もCarLife地図はオフのままです。再びオンにすると有効になります。"
+    "The CarLife map stays off after updates until you turn it on again.": "更新後もCarLife地図はオフのままです。再びオンにすると有効になります。",
+    "CarPlay map layouts": "CarPlay マップレイアウト",
+    "Allow multiple CarPlay cluster map layouts (1920×720). Takes effect on next phone connection.": "CarPlayメーターの複数レイアウト(1920×720)を有効にします。次回接続時に反映。"
   }
 }

@@ -957,6 +957,32 @@
             }
           ]
         },
+        "1009": {
+          "type": "checkBox",
+          "name": "wocCpLayouts",
+          "properties": {
+            "Visible": {
+              "value": 1,
+              "type": "UInt"
+            },
+            "Focusable": {
+              "value": 3,
+              "type": "UInt"
+            }
+          },
+          "rows": [
+            {
+              "Text": {
+                "value": "CarPlay map layouts",
+                "type": "Text"
+              },
+              "eParam_RowSelected": {
+                "value": false,
+                "type": "Bool"
+              }
+            }
+          ]
+        },
         "98": {
           "type": "label",
           "name": "wocLayoutsPending",

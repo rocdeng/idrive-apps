@@ -179,6 +179,8 @@
     "Adjust the text size used in HUD simple mode.": "Mengatur ukuran teks pada mode HUD sederhana.",
     "Switch between three layouts for HUD simple mode.": "Beralih di antara tiga tata letak untuk mode HUD sederhana.",
     "Enable the CarLife map on the cluster. Restart iDrive if prompted.": "Mengaktifkan peta CarLife di panel instrumen. Mulai ulang iDrive jika diminta.",
-    "The CarLife map stays off after updates until you turn it on again.": "Peta CarLife tetap nonaktif setelah pembaruan hingga Anda menyalakannya lagi."
+    "The CarLife map stays off after updates until you turn it on again.": "Peta CarLife tetap nonaktif setelah pembaruan hingga Anda menyalakannya lagi.",
+    "CarPlay map layouts": "Tata letak peta CarPlay",
+    "Allow multiple CarPlay cluster map layouts (1920×720). Takes effect on next phone connection.": "Izinkan beberapa tata letak peta CarPlay (1920×720). Berlaku saat koneksi berikutnya."
   }
 }

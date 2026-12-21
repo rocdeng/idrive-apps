@@ -179,6 +179,8 @@
     "Adjust the text size used in HUD simple mode.": "Điều chỉnh cỡ chữ dùng trong chế độ HUD đơn giản.",
     "Switch between three layouts for HUD simple mode.": "Chuyển đổi giữa ba bố cục cho chế độ HUD đơn giản.",
     "Enable the CarLife map on the cluster. Restart iDrive if prompted.": "Bật bản đồ CarLife trên cụm đồng hồ. Khởi động lại iDrive nếu được nhắc.",
-    "The CarLife map stays off after updates until you turn it on again.": "Bản đồ CarLife vẫn tắt sau khi cập nhật cho đến khi bạn bật lại."
+    "The CarLife map stays off after updates until you turn it on again.": "Bản đồ CarLife vẫn tắt sau khi cập nhật cho đến khi bạn bật lại.",
+    "CarPlay map layouts": "Bố cục bản đồ CarPlay",
+    "Allow multiple CarPlay cluster map layouts (1920×720). Takes effect on next phone connection.": "Cho phép nhiều bố cục bản đồ CarPlay (1920×720). Áp dụng ở lần kết nối tới."
   }
 }

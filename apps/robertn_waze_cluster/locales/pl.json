@@ -179,6 +179,8 @@
     "Adjust the text size used in HUD simple mode.": "Zmienia rozmiar tekstu w prostym trybie HUD.",
     "Switch between three layouts for HUD simple mode.": "Przełącza między trzema układami prostego trybu HUD.",
     "Enable the CarLife map on the cluster. Restart iDrive if prompted.": "Włącza mapę CarLife na zegarach. Uruchom ponownie iDrive po komunikacie.",
-    "The CarLife map stays off after updates until you turn it on again.": "Mapa CarLife pozostaje wyłączona po aktualizacjach, dopóki jej nie włączysz."
+    "The CarLife map stays off after updates until you turn it on again.": "Mapa CarLife pozostaje wyłączona po aktualizacjach, dopóki jej nie włączysz.",
+    "CarPlay map layouts": "Układy mapy CarPlay",
+    "Allow multiple CarPlay cluster map layouts (1920×720). Takes effect on next phone connection.": "Włącz wiele układów mapy CarPlay (1920×720). Działa od następnego połączenia."
   }
 }

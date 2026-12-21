@@ -179,6 +179,8 @@
     "Adjust the text size used in HUD simple mode.": "HUD 심플 모드의 글자 크기를 조절합니다.",
     "Switch between three layouts for HUD simple mode.": "HUD 심플 모드의 3가지 레이아웃을 전환합니다.",
     "Enable the CarLife map on the cluster. Restart iDrive if prompted.": "계기판에서 CarLife 지도를 켭니다. 안내 시 iDrive를 재시작하세요.",
-    "The CarLife map stays off after updates until you turn it on again.": "업데이트 후에도 다시 켤 때까지 CarLife 지도는 꺼진 상태로 유지됩니다."
+    "The CarLife map stays off after updates until you turn it on again.": "업데이트 후에도 다시 켤 때까지 CarLife 지도는 꺼진 상태로 유지됩니다.",
+    "CarPlay map layouts": "CarPlay 지도 레이아웃",
+    "Allow multiple CarPlay cluster map layouts (1920×720). Takes effect on next phone connection.": "CarPlay 계기판 다중 레이아웃(1920×720)을 사용합니다. 다음 연결 시 적용됩니다."
   }
 }

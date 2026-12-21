@@ -181,6 +181,8 @@
     "Adjust the text size used in HUD simple mode.": "調整 HUD 簡潔模式的文字大小。",
     "Switch between three layouts for HUD simple mode.": "在 HUD 簡潔模式的三種版式之間切換。",
     "Enable the CarLife map on the cluster. Restart iDrive if prompted.": "在儀表上啟用 CarLife 地圖，如提示請重新啟動 iDrive。",
-    "The CarLife map stays off after updates until you turn it on again.": "更新後 CarLife 地圖會保持關閉，直到再次手動開啟。"
+    "The CarLife map stays off after updates until you turn it on again.": "更新後 CarLife 地圖會保持關閉，直到再次手動開啟。",
+    "CarPlay map layouts": "CarPlay 多版面模式",
+    "Allow multiple CarPlay cluster map layouts (1920×720). Takes effect on next phone connection.": "開啟 CarPlay 儀表多版面（1920×720）。關閉時維持原生尺寸，下次連線手機生效。"
   }
 }

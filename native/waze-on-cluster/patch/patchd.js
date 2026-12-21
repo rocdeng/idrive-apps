@@ -1444,6 +1444,8 @@ function status(extra, aaExtra, opts) {
         ensureViewFiles();
         var vs = readViewState(), dropped = viewDrop(vs);
         msg.carplay_view = viewMsg(vs);
+        ensureCarplayLayoutsFile();
+        msg.carplay_layouts = carplayLayouts;
         if (layouts) {
             msg.layouts_pending = layoutsList().pending;
             /* what every client was told: a status to one new client tells the others nothing */
@@ -3003,6 +3005,75 @@ function carplayViewCmd(msg, sock) {
     status();
 }
 
+/* CarPlay map layouts toggle (default off): persisted in STATE_DIR and
+ * mirrored to LAYOUT_RUN_DIR/carplay.enabled so wocpatch.so reads it directly. */
+var CARPLAY_LAYOUTS_FILE = path.join(STATE_DIR, 'carplay-layouts.json');
+var LAYOUT_RUN_DIR = process.env.WOC_LAYOUT_RUN || '/run/waze-on-cluster/layouts';
+var CARPLAY_LAYOUTS_ENABLE = path.join(LAYOUT_RUN_DIR, 'carplay.enabled');
+var carplayLayouts = 0;
+var layoutsWriteError = null;
+
+function mkdirpDir(dir) {
+    var parts = path.resolve(dir).split(path.sep), cur = path.sep;
+    for (var i = 1; i < parts.length; i++) {
+        cur = path.join(cur, parts[i]);
+        try { fs.mkdirSync(cur, 0o755); } catch (e) { if (e.code !== 'EEXIST') throw e; }
+    }
+}
+
+function readCarplayLayouts() {
+    try {
+        var o = JSON.parse(fs.readFileSync(CARPLAY_LAYOUTS_FILE, 'utf8'));
+        if (o && o.enabled === 1) return 1;
+    } catch (e) {}
+    return 0;
+}
+
+function writeCarplayLayoutsFile() {
+    try {
+        mkdirpDir(LAYOUT_RUN_DIR);
+        var tmp = CARPLAY_LAYOUTS_ENABLE + '.tmp';
+        var fd = fs.openSync(tmp, 'w', 0o644);
+        try { fs.fchmodSync(fd, 0o644); fs.writeSync(fd, carplayLayouts ? '1\n' : '0\n'); } finally { fs.closeSync(fd); }
+        fs.renameSync(tmp, CARPLAY_LAYOUTS_ENABLE);
+        layoutsWriteError = null;
+    } catch (e) {
+        if (layoutsWriteError !== e.message) {
+            layoutsWriteError = e.message;
+            log('CarPlay layouts: writing ' + CARPLAY_LAYOUTS_ENABLE + ' failed: ' + e.message);
+        }
+    }
+}
+
+function ensureCarplayLayoutsFile() {
+    var want = carplayLayouts ? '1\n' : '0\n';
+    try {
+        if (fs.readFileSync(CARPLAY_LAYOUTS_ENABLE, 'utf8') === want) return;
+    } catch (e) {}
+    writeCarplayLayoutsFile();
+}
+
+function carplayLayoutsCmd(msg, sock) {
+    if (msg.on !== 0 && msg.on !== 1) {
+        reply(sock, { ev: 'carplay-layouts-reply', ok: false, carplay_layouts: carplayLayouts,
+            reason: 'on must be 0 or 1' });
+        return;
+    }
+    if (msg.on !== carplayLayouts) {
+        try { saveFile(CARPLAY_LAYOUTS_FILE, JSON.stringify({ enabled: msg.on }) + '\n'); } catch (e) {
+            log('saving CarPlay layouts setting failed: ' + e.message);
+            reply(sock, { ev: 'carplay-layouts-reply', ok: false, carplay_layouts: carplayLayouts,
+                reason: 'saving failed: ' + e.message });
+            return;
+        }
+        carplayLayouts = msg.on;
+        log('CarPlay layouts: ' + (carplayLayouts ? 'on' : 'off'));
+        writeCarplayLayoutsFile();
+    } else ensureCarplayLayoutsFile();
+    reply(sock, { ev: 'carplay-layouts-reply', ok: true, carplay_layouts: carplayLayouts });
+    status();
+}
+
 function reply(sock, obj) { try { sock.write(JSON.stringify(obj) + '\n'); } catch (e) {} }
 
 /* Activate a deferred change with a normal head-unit restart. Guarded so a stray or
@@ -3366,6 +3437,7 @@ function handle(line, sock) {
     }
     /* CarPlay's cluster map view: not an operation on carplay either. */
     if (msg.cmd === 'carplay-view') { carplayViewCmd(msg, sock); return; }
+    if (msg.cmd === 'carplay-layouts') { carplayLayoutsCmd(msg, sock); return; }
     /* The cluster map layouts: not operations on carplay either. */
     if (/^layout(s|-set|-clear|-claimed)$/.test(msg.cmd)) { layoutCmd(msg, sock); return; }
     /* The driver profile and its own settings: not operations on carplay either. */
@@ -3679,6 +3751,8 @@ function main() {
     loadProfiles();
     carplayView = readCarplayView();
     writeViewFiles();
+    carplayLayouts = readCarplayLayouts();
+    writeCarplayLayoutsFile();
     try { if (fs.lstatSync(SOCK)) fs.unlinkSync(SOCK); } catch (e) {}
 
     var server = net.createServer(accept);

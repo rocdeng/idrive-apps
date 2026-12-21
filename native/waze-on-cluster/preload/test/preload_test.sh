@@ -424,6 +424,7 @@ lplan() {   # lplan <file> [<library build-id>]: a plan for layouts.c with the l
 lrun() {    # lrun <plan> <layouts.c's args after its folder>
     p=$1; shift
     rm -rf "$LW"; mkdir -p "$LW/cat" "$W/kf"; [ -n "${LNORUN:-}" ] || mkdir "$LW/run"
+    [ -n "${LNORUN:-}" ] || [ -n "${LLAY_OFF:-}" ] || printf '1\n' > "$LW/run/carplay.enabled"
     : > "$W/result"
     keydir=$W/kf; [ -z "${LNOKEY:-}" ] || keydir=disabled
     WOC_PATCH_PLAN=$p WOC_PATCH_RESULT=$W/result WOC_KEYFRAME_DIR=$keydir LD_PRELOAD=$LIB "$LAY" "$LW" "$@" 2> "$W/err"
@@ -432,6 +433,12 @@ lplan "$W/pl"
 MAPA="[1088x480+0+0 safe 8x368+534+72]" PANA="[1920x720+0+0 safe 1920x720+0+0]" PHONEA="[1088x480+0+0 safe 504x368+286+72]"
 CAT='woclayouts 1\ngen 0123456789abcdef\nlayout zed.app/wide 1632 720 1000 560 316 80\nlayout acme/tall 960 720 400 600 280 60\nlayout acme/same 1632 720 1000 560 316 80\nlayout acme/map 1088 480 8 368 534 72\nend\n'
 CAT2='woclayouts 1\ngen fedcba9876543210\nlayout acme/tall 960 720 400 600 280 60\nend\n'
+
+# Default off when carplay.enabled is missing or not 1
+out=$(LLAY_OFF=1 lrun "$W/pl" 300)
+case "$out" in "ret 0 cb 0 0 0 sir 1 areas 1 "*) ok "layouts: default off keeps carplay's own single area";;
+    *) bad "layouts default off: '$out' $(cat "$W/err")";; esac
+grep -q '^off disabled by setting$' "$LW/run/carplay.session" && ok "layouts: default off session says disabled by setting" || bad "layouts default off session: $(cat "$LW/run/carplay.session" "$W/err")"
 
 out=$(lrun "$W/pl" 300)
 case "$out" in "ret 0 cb 0 0 0 sir 1 areas 3 px 1920x720 mm 244x92 init 0 adj 2 $MAPA $PANA $PHONEA uva 0 index 0 others 0 uuid -"*) ok "layouts: the built-ins declared as specified: woc/map as Edit 4 has it, woc/panel whole, woc/phone wide, 1920x720 at the same pitch, every other area adjacent";;

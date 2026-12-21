@@ -2,6 +2,8 @@
 
 ## Unreleased
 
+在 CarPlay 设置中新增「CarPlay 多布局模式」开关（默认关闭）：关闭时保持原生尺寸，开启后允许使用 1920×720 仪表多布局并在下次连接手机时生效（需配套本次发布的 waze-on-cluster）。
+
 ## 0.10.2
 
 同步上游至 robertn_waze_cluster 0.10.1：新增设置项原生预览图与就地展开列表、CarPlay 仪表盘地图颜色与同屏 Apple Maps 视图开关、转向卡片「由地图应用显示（CarPlay）」选项、Android Auto 缩放滑块、地图布局待生效提示及 iDrive 8 HUD 地图控制。

@@ -1731,6 +1731,29 @@ test('Same Apple Maps view on both screens: greyed from a patchd without it and 
     c.close();
 });
 
+test('CarPlay map layouts: default off, greyed when unsupported, toggled through patchd', async (render, patch) => {
+    const c = control();
+    c.open();
+    await until('connected', () => c.patchStatus);
+    assert.deepStrictEqual([c.canSetCarplayLayouts(), c.carplayLayouts()], [false, null], 'a patchd without it');
+    patch.carplayLayouts = 0;
+    patch.setCarplayView({ colours: 'night', same_view: 0, dropped: false, supported: false, hooks_why: 'x', panels_info: null });
+    await until('hooks off', () => c.carplayView() && c.carplayView().supported === false);
+    assert.deepStrictEqual([c.canSetCarplayLayouts(), c.carplayLayouts()], [false, null], 'greyed while hooks off');
+    c.toggleCarplayLayouts();
+    await sleep(30);
+    assert.strictEqual(patch.count('carplay-layouts'), 0, 'nothing sent while greyed');
+    patch.setCarplayView({ supported: true, hooks_why: null });
+    await until('offered', () => c.canSetCarplayLayouts());
+    assert.strictEqual(c.carplayLayouts(), false, 'default off');
+    c.toggleCarplayLayouts();
+    await until('enabled', () => patch.carplayLayouts === 1 && c.carplayLayouts() === true);
+    assert.deepStrictEqual(patch.received.filter((m) => m.cmd === 'carplay-layouts'), [{ cmd: 'carplay-layouts', on: 1 }]);
+    c.toggleCarplayLayouts();
+    await until('disabled', () => patch.carplayLayouts === 0 && c.carplayLayouts() === false);
+    c.close();
+});
+
 test('logs: Save logs saves once, then lists the archive; the address and QR text follow the service', async () => {
     const logs = new FakeLogs(LSOCK);
     await logs.listen();

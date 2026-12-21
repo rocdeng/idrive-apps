@@ -2454,6 +2454,14 @@ static void lay_busy(void) {
     lay_busy_armed = kf_g_timeout(LAY_BUSY_MS, lay_busy_again, NULL) != 0;
 }
 
+/* Whether CarPlay map layouts are enabled by patchd (default off). */
+static int lay_setting_on(void) {
+    char path[PATH_MAX_ + 32], buf[16];
+    size_t n = 0;
+    snprintf(path, sizeof path, "%s/carplay.enabled", lp.run);
+    return read_file(path, buf, sizeof buf, &n) == 0 && n == 2 && buf[0] == '1' && buf[1] == '\n';
+}
+
 /* Hands Cinemo carplay's info, with the layouts' areas where they are on
  * and check (carplay: carplay's own call, whose result it gets). With
  * `ours`, only when the areas wanted are not the ones declared. */
@@ -2465,6 +2473,7 @@ static int lay_declare(void *self, void *info, int ours) {
     int nd = 0, at = -1, n = 0, kind = 0;
     struct lay_area *t = NULL;
     if (!__atomic_load_n(&lay_on, __ATOMIC_ACQUIRE)) snprintf(why, sizeof why, "off");
+    else if (!lay_setting_on()) snprintf(why, sizeof why, "disabled by setting");
     else if (lay_cinemo_refused) snprintf(why, sizeof why, "Cinemo refused the areas: carplay's one area");
     else if (lay_builtins_refused) snprintf(why, sizeof why, "the phone refused the built-in layouts: carplay's one area");
     else if (!__atomic_load_n(&lay_cb_hooked, __ATOMIC_ACQUIRE)) snprintf(why, sizeof why, "the session callbacks are not hooked");
@@ -2848,6 +2857,7 @@ static int lay_io(void *chan, int cond, void *data) {
                 settle = req = 1;
             } else if (e->len) {
                 if (e->wd == lay_wd_run && strcmp(e->name, "request") == 0) req = 1;
+                if (e->wd == lay_wd_run && strcmp(e->name, "carplay.enabled") == 0) settle = 1;
                 if ((e->wd == lay_wd_view && strcmp(e->name, vb) == 0) || (e->wd == lay_wd_cat && strcmp(e->name, cb) == 0)) settle = 1;
             }
             i += (ssize_t)(sizeof *e + e->len);
@@ -2895,7 +2905,7 @@ static void lay_hooked(void *obj) {
         lay_off_once("glib took no watch");
         return;
     }
-    if ((lay_wd_run = lay_add(lp.run, 1, IN_CLOSE_WRITE | IN_MOVED_TO)) < 0 ||
+    if ((lay_wd_run = lay_add(lp.run, 1, IN_CLOSE_WRITE | IN_MOVED_TO | IN_DELETE | IN_MOVED_FROM)) < 0 ||
         (lay_wd_view = lay_add(lp.view, 0, IN_CREATE | IN_MOVED_TO | IN_DELETE | IN_MOVED_FROM)) < 0 ||
         (lay_wd_cat = lay_add(lp.catalogue, 0, IN_CLOSE_WRITE | IN_MOVED_TO | IN_DELETE | IN_MOVED_FROM)) < 0)
         return;

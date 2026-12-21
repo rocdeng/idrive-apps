@@ -298,6 +298,8 @@ class FakePatch extends LineServer {
         /* CarPlay's cluster map view: {colours, same_view, dropped, supported, hooks_why, panels_info}; undefined: a daemon without it */
         this.carplayView = undefined;
         this.viewMute = false;     /* carplay-view commands received and not answered */
+        this.carplayLayouts = undefined;
+        this.layoutsMute = false;  /* carplay-layouts commands received and not answered */
         this._rebooting = false;
         this._timer = null;
     }
@@ -349,7 +351,8 @@ class FakePatch extends LineServer {
             removable: this.removable !== null ? this.removable : this.pending === 'apply' || (!this.pending && ['patched', 'unknown', 'error'].includes(this.state)),
             busy: this.busy ? 'carplay' : this.aa.state === 'busy' ? 'aa' : this._rebooting ? 'restart' : null,
             restart: this.restart, wifi: this.wifi, own_settings: this._ownSettings(),
-            ...(this.carplayView !== undefined ? { carplay_view: this.carplayView } : {}) };
+            ...(this.carplayView !== undefined ? { carplay_view: this.carplayView } : {}),
+            ...(this.carplayLayouts !== undefined ? { carplay_layouts: this.carplayLayouts } : {}) };
         /* undefined: a tool before map layouts (no field) */
         if (this.layoutsPending !== undefined) s.layouts_pending = this.layoutsPending;
         return s;
@@ -374,6 +377,17 @@ class FakePatch extends LineServer {
         if (msg.same_view === 1) v.dropped = false;
         this.carplayView = v;
         this._send(socket, { ev: 'carplay-view-reply', ok: true, carplay_view: this.carplayView });
+        this._broadcast(this._status());
+    }
+
+    _carplayLayouts(msg, socket) {
+        if (this.carplayLayouts === undefined) return;
+        if (![0, 1].includes(msg.on)) {
+            this._send(socket, { ev: 'carplay-layouts-reply', ok: false, carplay_layouts: this.carplayLayouts, reason: 'a bad value' });
+            return;
+        }
+        this.carplayLayouts = msg.on;
+        this._send(socket, { ev: 'carplay-layouts-reply', ok: true, carplay_layouts: this.carplayLayouts });
         this._broadcast(this._status());
     }
 
@@ -445,6 +459,10 @@ class FakePatch extends LineServer {
         }
         if (msg.cmd === 'carplay-view') {
             if (!this.viewMute) this._carplayView(msg, socket);
+            return;
+        }
+        if (msg.cmd === 'carplay-layouts') {
+            if (!this.layoutsMute) this._carplayLayouts(msg, socket);
             return;
         }
         const MAP = { cluster: ['cluster'], hud: ['hud'], 'hud-size': ['hud_width_pct'], 'hud-pos': ['hud_offset_x', 'hud_offset_y'],

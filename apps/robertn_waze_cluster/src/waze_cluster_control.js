@@ -44,7 +44,8 @@
  *                       {"cmd":"reboot"}  activate a deferred change, CarPlay's or
  *                        Android Auto's, with a normal head-unit restart
  *                       {"cmd":"carplay-view","colours":"auto"|"day"|"night"} |
- *                       {"cmd":"carplay-view","same_view":0|1}
+ *                       {"cmd":"carplay-view","same_view":0|1} |
+ *                       {"cmd":"carplay-layouts","on":0|1}
  *                        the colours of CarPlay's cluster map (auto: the car's
  *                        own day and night), applied live; the same map view on
  *                        the cluster as on the head unit's screen, taken at the
@@ -90,7 +91,8 @@
  *                        waits for the next phone connection (absent from a
  *                        daemon before it)
  *                       {"ev":"reboot-reply","ok":true|false,"reason"}
- *                       {"ev":"carplay-view-reply","ok":true|false,"carplay_view","reason"}
+ *                       {"ev":"carplay-view-reply","ok":true|false,"carplay_view","reason"} |
+ *                       {"ev":"carplay-layouts-reply","ok":true|false,"carplay_layouts":0|1,"reason"}
  *                       {"ev":"refused","cmd","reason"}  a command not taken
  *                       {"ev":"capture","capture":{"state","error"}}
  *                       {"ev":"log"}  ignored here
@@ -1293,6 +1295,30 @@ class WazeClusterControl extends EventEmitter {
         }
     }
 
+    /* Whether CarPlay multi-layouts (1920x720) are enabled; null when unavailable. */
+    canSetCarplayLayouts() {
+        const ps = this.patchStatus;
+        return this.canSetCarplayView() && !!ps && (ps.carplay_layouts === 0 || ps.carplay_layouts === 1);
+    }
+
+    carplayLayouts() {
+        const ps = this.patchStatus;
+        if (!this.canSetCarplayLayouts()) {
+            return null;
+        }
+        return this._cpLayoutsAsked !== null ? this._cpLayoutsAsked : ps.carplay_layouts === 1;
+    }
+
+    toggleCarplayLayouts() {
+        const on = this.carplayLayouts();
+        if (on !== null) {
+            this._cpLayoutsAsked = !on;
+            this._cpLayoutsInFlight++;
+            this.patch.send({ cmd: 'carplay-layouts', on: this._cpLayoutsAsked ? 1 : 0 });
+            this.emit('change');
+        }
+    }
+
     /* ---- BMW's turn box ---- */
     /* Whether BMW's turn box is hidden while the map shows, as the render
      * last said; null while it has not (not connected, or a tool without
@@ -1737,6 +1763,8 @@ class WazeClusterControl extends EventEmitter {
         this._coloursAsked = null;   /* the map colours a carplay-view change asked for, while it runs */
         this._sameViewAsked = null;  /* the same view a carplay-view change asked for, while it runs */
         this._viewInFlight = 0;      /* carplay-view changes sent and not yet answered */
+        this._cpLayoutsAsked = null; /* CarPlay multi-layouts toggle asked for, while it runs */
+        this._cpLayoutsInFlight = 0; /* carplay-layouts changes sent and not yet answered */
     }
 
     /* From a status outside a change (neither busy nor an error): which
@@ -1880,6 +1908,18 @@ class WazeClusterControl extends EventEmitter {
             }
             if (msg.carplay_view && this.patchStatus) {
                 this.patchStatus = Object.assign({}, this.patchStatus, { carplay_view: msg.carplay_view });
+            }
+            this.emit('change');
+        } else if (msg.ev === 'carplay-layouts-reply') {
+            if (!msg.ok) {
+                this._log.info(`patchd did not save CarPlay map layouts: ${msg.reason || 'refused'}`);
+            }
+            this._cpLayoutsInFlight = Math.max(0, this._cpLayoutsInFlight - 1);
+            if (this._cpLayoutsInFlight === 0) {
+                this._cpLayoutsAsked = null;
+            }
+            if ((msg.carplay_layouts === 0 || msg.carplay_layouts === 1) && this.patchStatus) {
+                this.patchStatus = Object.assign({}, this.patchStatus, { carplay_layouts: msg.carplay_layouts });
             }
             this.emit('change');
         } else if (msg.ev === 'reboot-reply') {

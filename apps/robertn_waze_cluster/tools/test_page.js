@@ -270,7 +270,7 @@ async function main() {
         'wocHeadHud Head-up display', 'wocHud HUD map: \u2014', "wocHudKeep Keep HUD map over BMW's pop-ups", 'wocHudSize Size: \u2014', 'wocHudFade HUD edge fade', 'wocHudFont HUD text size', 'wocHudStyle HUD style', 'wocHudPos Position: \u2014', 'wocHudLeft Move left',
         'wocHudRight Move right', 'wocHudUp Move up', 'wocHudDown Move down', 'wocHudCentre Centre',
         'wocHeadCarPlay CarPlay', 'wocStatus Status: Connecting…', 'wocEnable Patch', 'wocDisable Remove patch', 'wocCpColours Cluster map colours: Auto',
-        'wocCpSameView Same Apple Maps view on both screens', 'wocCpSameViewOff ', 'wocWifi ', 'wocWifiHint ',
+        'wocCpSameView Same Apple Maps view on both screens', 'wocCpSameViewOff ', 'wocCpLayouts CarPlay map layouts', 'wocWifi ', 'wocWifiHint ',
         'wocHeadAa Android Auto', 'wocAaStatus Status: Connecting…', 'wocAaEnable Patch', 'wocAaDisable Remove patch',
         'wocAaZoom Zoom: —', "wocAaCard Hide phone's turn card",
         'wocHeadCarLife CarLife', 'wocCarLifeStatus Status: Connecting…', 'wocCarLifeEnable On', 'wocCarLifeDisable Off',
@@ -291,7 +291,7 @@ async function main() {
     assert.strictEqual(main.find(([, , name]) => focus[name] === '3')[2], 'wocShowOn', 'the first row the controller stops on: Show on');
     assert(!main.some(([, , name]) => /^wocRow|^wocSetup|^wocCapture/.test(name)), 'no log rows, setup line or capture on the main page');
     assert.deepStrictEqual([widgets.wocGuide, widgets.wocProfile], Array(2).fill('LT_CheckBox_2Row_1TextDyn'));
-    assert.deepStrictEqual([widgets.wocAaCard, widgets.wocHudKeep, widgets.wocCpSameView], Array(3).fill('LT_CheckBox_3Row_1TextDyn'),
+    assert.deepStrictEqual([widgets.wocAaCard, widgets.wocHudKeep, widgets.wocCpSameView, widgets.wocCpLayouts], Array(4).fill('LT_CheckBox_3Row_1TextDyn'),
         'room for long translations and pending changes');
     // A native value list can hide the state's preview unless it names the pane itself.
     for (const id of ['62', '40', '74', '95']) {
@@ -433,7 +433,7 @@ async function main() {
         byName.wocLogsRow5.emit('focus', { row: 0 });
         assert.strictEqual(logsPreview['0:Description'], LOGS.capture, 'layout events are not focus');
         const bound = logs.filter((l) => l.startsWith('info: BIND OK: ')).map((l) => l.split(' ')[3]).sort();
-        assert.deepStrictEqual(bound, ['wocAaCard', 'wocAaDisable', 'wocAaEnable', 'wocCapture', 'wocCarLifeDisable', 'wocCarLifeEnable', 'wocCpSameView', 'wocDisable', 'wocEnable',
+        assert.deepStrictEqual(bound, ['wocAaCard', 'wocAaDisable', 'wocAaEnable', 'wocCapture', 'wocCarLifeDisable', 'wocCarLifeEnable', 'wocCpLayouts', 'wocCpSameView', 'wocDisable', 'wocEnable',
             'wocGuide', 'wocHudCentre', 'wocHudDown', 'wocHudFade', 'wocHudFont', 'wocHudKeep', 'wocHudLeft', 'wocHudRight', 'wocHudStyle', 'wocHudUp', 'wocLogs', 'wocLogsSave', 'wocProfile',
             'wocRestart', 'wocTurnCardShow'].sort(),
             'bound buttons and checkbox');
@@ -1157,6 +1157,22 @@ async function main() {
         await until('greyed again', () => same.enabled === false);
         console.log('ok   Same Apple Maps view on both screens: ticked as patchd answers, marked until a connection has it, the line while the tool turned it off');
 
+        /* CarPlay map layouts toggle: default off, enabled when CarPlay hooks run, toggles through patchd. */
+        const cpLay = byName.wocCpLayouts;
+        assert.deepStrictEqual([cpLay.enabled, cpLay.selected, cpLay.text], [false, false, 'CarPlay map layouts'], 'cp layouts greyed without patchd support');
+        patch.carplayLayouts = 0;
+        patch.setCarplayView({ supported: true, hooks_why: null });
+        await until('cp layouts offered off', () => cpLay.enabled === true && cpLay.selected === false);
+        cpLay.press();
+        await until('cp layouts ticked', () => patch.carplayLayouts === 1 && cpLay.selected === true);
+        assert.deepStrictEqual(patch.received.filter((m) => m.cmd === 'carplay-layouts'), [{ cmd: 'carplay-layouts', on: 1 }]);
+        await sleep(450);
+        cpLay.press();
+        await until('cp layouts unticked', () => patch.carplayLayouts === 0 && cpLay.selected === false);
+        patch.setCarplayView({ supported: false, hooks_why: 'x' });
+        await until('cp layouts greyed again', () => cpLay.enabled === false);
+        console.log('ok   CarPlay map layouts: default off, toggled through patchd');
+
         /* CarPlay's Wi-Fi band: its row while patchd knows it, the line under
          * it on 2.4 GHz only, neither without patchd. */
         const wifi = byName.wocWifi, hint = byName.wocWifiHint;
@@ -1190,7 +1206,7 @@ async function main() {
         Object.values(components).filter((d) => !/^(wocRestart|wocWifi|wocProfileStatus|wocTurnCard|wocCpSameViewOff|wocLayoutsPending)/.test(d.name) && d.type !== 'title' && d.type !== 'preview')
             .forEach((d) => assert.strictEqual(byName[d.name].visible, true, `${d.name} stays on the page`));
         ['wocEnable', 'wocDisable', 'wocAaEnable', 'wocAaDisable', 'wocAaZoom', 'wocAaCard', 'wocGuide', 'wocTurnCard', 'wocShowOn', 'wocProfile', 'wocHudSize',
-            'wocHudLeft', 'wocHudCentre', 'wocHudKeep', 'wocCpColours', 'wocCpSameView']
+            'wocHudLeft', 'wocHudCentre', 'wocHudKeep', 'wocCpColours', 'wocCpSameView', 'wocCpLayouts']
             .forEach((n) => assert.deepStrictEqual([...byName[n].enabledSeen].sort(), [false, true], `${n} greyed and enabled in place`));
         const valueRow = /^[A-Z][A-Za-z ]+: [A-Z0-9\u2014]/;
         ['wocStatus', 'wocAaStatus', 'wocAaZoom', 'wocMap', 'wocHud', 'wocHudSize', 'wocHudPos', 'wocRestartStatus']

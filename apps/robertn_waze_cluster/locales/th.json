@@ -179,6 +179,8 @@
     "Adjust the text size used in HUD simple mode.": "ปรับขนาดตัวอักษรที่ใช้ในโหมด HUD แบบเรียบง่าย",
     "Switch between three layouts for HUD simple mode.": "สลับระหว่างเลย์เอาต์ 3 แบบสำหรับโหมด HUD แบบเรียบง่าย",
     "Enable the CarLife map on the cluster. Restart iDrive if prompted.": "เปิดแผนที่ CarLife บนหน้าปัด รีสตาร์ท iDrive หากระบบแจ้ง",
-    "The CarLife map stays off after updates until you turn it on again.": "แผนที่ CarLife จะยังคงปิดหลังอัปเดต จนกว่าคุณจะเปิดใช้งานอีกครั้ง"
+    "The CarLife map stays off after updates until you turn it on again.": "แผนที่ CarLife จะยังคงปิดหลังอัปเดต จนกว่าคุณจะเปิดใช้งานอีกครั้ง",
+    "CarPlay map layouts": "เลย์เอาต์แผนที่ CarPlay",
+    "Allow multiple CarPlay cluster map layouts (1920×720). Takes effect on next phone connection.": "เปิดใช้หลายเลย์เอาต์แผนที่ CarPlay (1920×720) มีผลเมื่อเชื่อมต่อครั้งถัดไป"
   }
 }

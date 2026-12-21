@@ -118,6 +118,19 @@ function catalogue() { try { return fs.readFileSync(path.join(wocRoot, 'layouts'
     ok('a bad layout refused with the reason, the last ones kept', e && /w must be/.test(e.message) && /com.ex.me\/tall/.test(catalogue()), e && e.message);
     var st = await ask({ cmd: 'status' }, function (m) { return m.ev === 'status'; });
     ok('status: layouts_pending false with no phone', st.layouts_pending === false, JSON.stringify(st.layouts_pending));
+    ok('status: carplay_layouts default 0', st.carplay_layouts === 0, JSON.stringify(st.carplay_layouts));
+    ok('run/carplay.enabled default 0', fs.readFileSync(path.join(run, 'carplay.enabled'), 'utf8') === '0\n');
+    var clOn = await ask({ cmd: 'carplay-layouts', on: 1 }, function (m) { return m.ev === 'carplay-layouts-reply'; });
+    ok('carplay-layouts on=1 reply ok', clOn.ok === true && clOn.carplay_layouts === 1, JSON.stringify(clOn));
+    ok('run/carplay.enabled updated to 1', fs.readFileSync(path.join(run, 'carplay.enabled'), 'utf8') === '1\n');
+    ok('state carplay-layouts.json persisted 1', JSON.parse(fs.readFileSync(path.join(dir, 'carplay-layouts.json'), 'utf8')).enabled === 1);
+    var stCl = await ask({ cmd: 'status' }, function (m) { return m.ev === 'status'; });
+    ok('status reflects carplay_layouts=1', stCl.carplay_layouts === 1, JSON.stringify(stCl.carplay_layouts));
+    var clOff = await ask({ cmd: 'carplay-layouts', on: 0 }, function (m) { return m.ev === 'carplay-layouts-reply'; });
+    ok('carplay-layouts on=0 reply ok', clOff.ok === true && clOff.carplay_layouts === 0, JSON.stringify(clOff));
+    ok('run/carplay.enabled updated to 0', fs.readFileSync(path.join(run, 'carplay.enabled'), 'utf8') === '0\n');
+    var clBad = await ask({ cmd: 'carplay-layouts', on: 2 }, function (m) { return m.ev === 'carplay-layouts-reply'; });
+    ok('carplay-layouts rejects bad value', clBad.ok === false && clBad.carplay_layouts === 0, JSON.stringify(clBad));
     var logs = await ask({ cmd: 'logs' }, function (m) { return m.ev === 'logs'; }, LOGS_SOCK);
     ok('the logs ring: the catalogue and the last claim\'s outcome', logs.layouts && logs.layouts.catalogue.layouts.indexOf('com.ex.me/tall') >= 0 &&
        logs.layouts.claim && logs.layouts.claim.ok === false, JSON.stringify(logs.layouts));
