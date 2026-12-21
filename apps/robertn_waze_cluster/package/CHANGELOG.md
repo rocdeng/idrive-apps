@@ -2,6 +2,8 @@
 
 ## Unreleased
 
+同步上游至 robertn_waze_cluster 0.11.0：新增 iDrive 7 仪表转向卡片大小滑块（75%–150%），无引导时拖动自动展示示例；并将 iDrive 7 的 CarLife 状态与「开启 / 关闭」控件样式统一为与 CarPlay / Android Auto 一致的多行布局（需配套本次发布的 waze-on-cluster）。
+
 ## 0.10.3
 
 在 CarPlay 设置中新增「CarPlay 多布局模式」开关（默认关闭）：关闭时保持原生尺寸，开启后允许使用 1920×720 仪表多布局并在下次连接手机时生效（需配套本次发布的 waze-on-cluster）。
@@ -15,43 +17,6 @@
 ## 0.7.3
 
 同步上游 0.7.2（PR #390）：BMW 原厂导航引导路线时，仪表与 HUD 投屏地图自动隐藏，状态显示「BMW 导航引导期间隐藏」，路线结束后自动恢复（需配套本次发布的 waze-on-cluster）。
-## 0.10.1
-
-On iDrive 8, choose Cluster or Cluster and HUD for CarPlay. Size and
-position apply to the experimental HUD map. BMW controls the cluster.
-
-## 0.10.0
-
-Highlight a setting to see an illustration and a short explanation beside it.
-**Show on**, **Turn card** and **Cluster map colours** open in place so you
-can preview each choice before applying it.
-
-## 0.9.1
-
-On supported CarPlay setups, choose **Turn card → From map app (CarPlay)**
-to give your iPhone more room and let the map app show its own directions.
-
-## 0.9.0
-
-While a map layout an app installed waits for your phone to connect again,
-the General section shows **Map layouts: Applies at next phone connection**.
-
-## 0.8.0
-
-**Turn card** is a drop-down of **Off**, **Below the arrow** and **At the
-top**.
-
-Android Auto's **Zoom** is a slider: to the left shows more map, to the
-right bigger text.
-
-CarPlay has **Cluster map colours**, a drop-down: **Dark** (the default)
-keeps the cluster map dark, as BMW has it, **Light** keeps it light, and
-**Auto** follows the car's day and night. Needs the waze-on-cluster released with it; with an older one the
-row is greyed.
-
-CarPlay has **Same Apple Maps view on both screens**, taken at the iPhone's
-next connection. If CarPlay keeps disconnecting with it, it turns itself off
-and the row under it says so.
 
 ## 0.7.2
 
@@ -180,6 +145,49 @@ CarLife 分区新增「全屏地图大小」按钮，在 91%、85%、80% 之间�
 新增原生导航数据桥接、掉头方向识别、限速单位识别、路口距离进度条，以及简洁 HUD 的独立尺寸和位置设置。
 
 ## 上游版本历史
+
+## 0.11.0
+
+Resize the turn card over the iDrive 7 map from 75% to 150%. Without
+directions, moving the size shows an example.
+
+## 0.10.1
+
+On iDrive 8, choose Cluster or Cluster and HUD for CarPlay. Size and
+position apply to the experimental HUD map. BMW controls the cluster.
+
+## 0.10.0
+
+Highlight a setting to see an illustration and a short explanation beside it.
+**Show on**, **Turn card** and **Cluster map colours** open in place so you
+can preview each choice before applying it.
+
+## 0.9.1
+
+On supported CarPlay setups, choose **Turn card → From map app (CarPlay)**
+to give your iPhone more room and let the map app show its own directions.
+
+## 0.9.0
+
+While a map layout an app installed waits for your phone to connect again,
+the General section shows **Map layouts: Applies at next phone connection**.
+
+## 0.8.0
+
+**Turn card** is a drop-down of **Off**, **Below the arrow** and **At the
+top**.
+
+Android Auto's **Zoom** is a slider: to the left shows more map, to the
+right bigger text.
+
+CarPlay has **Cluster map colours**, a drop-down: **Dark** (the default)
+keeps the cluster map dark, as BMW has it, **Light** keeps it light, and
+**Auto** follows the car's day and night. Needs the waze-on-cluster released with it; with an older one the
+row is greyed.
+
+CarPlay has **Same Apple Maps view on both screens**, taken at the iPhone's
+next connection. If CarPlay keeps disconnecting with it, it turns itself off
+and the row under it says so.
 
 ## 0.6.19
 

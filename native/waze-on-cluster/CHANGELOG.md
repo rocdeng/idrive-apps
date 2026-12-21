@@ -2,6 +2,8 @@
 
 ## Unreleased
 
+同步上游至 waze-on-cluster 0.19.1：支持 iDrive 7 转向卡片大小调节（75%–150%），串行化 CarPlay 视图上报并在频繁断连自动关闭同屏视图时保持状态完整，优化 Android Auto 显示配置校验复用；保留本 fork 的 CarLife、简洁 HUD 及默认关闭的 CarPlay 多布局开关。
+
 ## 0.18.8
 
 新增 CarPlay 仪表多布局模式（1920×720）总开关，默认关闭：未开启时保持 CarPlay 原生单区域尺寸（1088×480），避免百度地图等在 CarPlay 第二屏及 ID7 仪表盘上出现缩放或裁剪异常；支持通过 `patchd` 命令（`carplay-layouts`）与持久化配置按需开启，下次连接手机生效。
@@ -336,6 +338,29 @@ CarPlay 导航时，如果车机导航接口未提供当前路名，简洁 HUD �
 简洁 HUD 通过宝马导航的独立路名接口显示当前道路。车机未提供路名时继续显示转向和距离。
 
 ## 上游版本历史
+## 0.19.1
+
+Maps on cluster reuses the checked Android Auto display settings when
+verifying a change. The supported densities and turn card options stay
+the same. CarPlay keeps the map view status intact when it stops sharing
+the same view after repeated disconnections.
+
+## 0.19.0
+
+Resize the turn card over the iDrive 7 map from 75% to 150%. Without
+directions, moving the size shows an example.
+
+## 0.18.7
+
+Maps on cluster checks Android Auto’s display configuration faster when
+preparing or removing the map.
+
+## 0.18.6
+
+Maps on cluster reads the diagnostic app IDs without starting up the
+capture service’s code. CarPlay and Android Auto share the same checks
+for firmware build IDs.
+
 ## 0.18.5
 
 Maps on cluster checks CarPlay and Android Auto compatibility faster.

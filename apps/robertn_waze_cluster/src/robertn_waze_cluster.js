@@ -43,6 +43,7 @@ const CARLIFE_DISABLE_NAME = 'wocCarLifeDisable';
 const GUIDE_NAME = 'wocGuide';
 const TURN_CARD_NAME = 'wocTurnCard';
 const CP_TURN_CARD_NAME = 'wocTurnCardCp';
+const TURN_CARD_SIZE_NAME = 'wocTurnCardSize';
 const TURN_CARD_SHOW_NAME = 'wocTurnCardShow';
 const TURN_CARD_HINT_NAME = 'wocTurnCardHint';
 const HEAD_GENERAL_NAME = 'wocHeadGeneral';
@@ -201,7 +202,7 @@ class WazeClusterApp extends OnlineApp {
             .concat(Object.values(HUD_MOVE_NAMES), [HUD_CENTRE_NAME, CAPTURE_NAME, CAPTURE_STATUS,
                 LOGS_NAME, LOGS_SAVE, LOGS_STATUS, LOGS_PREVIEW, LOGS_URL], LOGS_ROW_NAMES);
         if (!this._id8()) {
-            names.push(PREVIEW_NAME, CP_TURN_CARD_NAME, CARLIFE_STATUS_NAME, CARLIFE_ENABLE_NAME, CARLIFE_DISABLE_NAME,
+            names.push(PREVIEW_NAME, CP_TURN_CARD_NAME, TURN_CARD_SIZE_NAME, CARLIFE_STATUS_NAME, CARLIFE_ENABLE_NAME, CARLIFE_DISABLE_NAME,
                 HUD_FADE_NAME, HUD_FONT_NAME, HUD_STYLE_NAME);
         }
         names.forEach((name) => { this._components[name] = rhmi.getByName(name); });
@@ -263,7 +264,8 @@ class WazeClusterApp extends OnlineApp {
             })));
         /* the SDK writes a slider's new step after telling it: the step it
          * shows is written again after that */
-        [[HUD_SIZE_NAME, (step) => this._control.setHudSizeStep(step)], [AA_ZOOM_NAME, (step) => this._control.setZoomStep(step)]]
+        [[TURN_CARD_SIZE_NAME, (step) => this._control.setTurnCardSizeStep(step)], [HUD_SIZE_NAME, (step) => this._control.setHudSizeStep(step)], [AA_ZOOM_NAME, (step) => this._control.setZoomStep(step)]]
+            .filter(([name]) => name !== TURN_CARD_SIZE_NAME || !this._id8())
             .forEach(([name, set]) => this._components[name].on('changed', (step) => {
                 if (step !== this._written[`cell:${name}:0:Value`]) {
                     logger.info(`SLIDER ${name} ${step}`);
@@ -690,6 +692,11 @@ class WazeClusterApp extends OnlineApp {
                 .forEach((name) => this._setVisibleComp(name, false));
         } else {
             this._writeTurnCard();
+            this._writeCell(TURN_CARD_SIZE_NAME, 'TextDescription', c.turnCardSizeText(), 'Text', 0);
+            const sizeStep = c.turnCardSizeStep();
+            if (sizeStep !== null) this._writeCell(TURN_CARD_SIZE_NAME, 'Value', sizeStep, 'SInt', 0);
+            this._setVisibleComp(TURN_CARD_SIZE_NAME, sizeStep !== null && ['top', 'bottom'].includes(c.turnCard()));
+            this._setEnabled(TURN_CARD_SIZE_NAME, c.canSetTurnCardSize());
         }
         this._write(TURN_CARD_SHOW_NAME, t('Show an example'));
         this._setVisibleComp(TURN_CARD_SHOW_NAME, !this._id8() && c.turnCard() !== 'phone');
@@ -736,7 +743,7 @@ class WazeClusterApp extends OnlineApp {
                 return HINTS.hudDisabled;
             }
         }
-        if ([GUIDE_NAME, TURN_CARD_NAME, CP_TURN_CARD_NAME, TURN_CARD_SHOW_NAME].includes(name) && c.clusterOn() === false) {
+        if ([GUIDE_NAME, TURN_CARD_NAME, CP_TURN_CARD_NAME, TURN_CARD_SIZE_NAME, TURN_CARD_SHOW_NAME].includes(name) && c.clusterOn() === false) {
             return HINTS.cluster;
         }
         if (name === TURN_CARD_SHOW_NAME && c.turnCard() === 'off') {
