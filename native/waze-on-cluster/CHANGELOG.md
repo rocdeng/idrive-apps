@@ -2,6 +2,8 @@
 
 ## Unreleased
 
+## 0.19.2
+
 `patchd` 状态新增 `carplay_layouts_effect` 字段：关闭「CarPlay 多布局模式」但运行中的 `carplay` 仍声明多布局时，若进程加载的仍是旧版 `libwocpatch.so` 则上报 `restart`（并允许执行重启命令），否则上报 `next_connection`；开启多布局且当前处于已禁用的 CarPlay 会话中时上报 `next_connection`。
 
 ## 0.19.1
