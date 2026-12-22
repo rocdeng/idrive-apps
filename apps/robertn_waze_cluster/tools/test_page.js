@@ -1189,6 +1189,12 @@ async function main() {
         await sleep(450);
         cpLay.press();
         await until('cp layouts unticked', () => patch.carplayLayouts === 0 && cpLay.selected === false);
+        patch.setCarplayLayoutsEffect('next_connection');
+        await until('cp layouts next_connection hint', () => cpLay.text === 'CarPlay map layouts (from next connection)');
+        patch.setCarplayLayoutsEffect('restart');
+        await until('cp layouts restart hint', () => cpLay.text === 'CarPlay map layouts (after restart)');
+        patch.setCarplayLayoutsEffect(null);
+        await until('cp layouts hint cleared', () => cpLay.text === 'CarPlay map layouts');
         patch.setCarplayView({ supported: false, hooks_why: 'x' });
         await until('cp layouts greyed again', () => cpLay.enabled === false);
         console.log('ok   CarPlay map layouts: default off, toggled through patchd');

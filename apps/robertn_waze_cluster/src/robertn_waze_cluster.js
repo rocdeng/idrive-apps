@@ -649,7 +649,7 @@ class WazeClusterApp extends OnlineApp {
         const sameViewOff = c.sameViewDroppedText();
         this._write(CP_SAME_VIEW_OFF_NAME, sameViewOff);
         this._setVisibleComp(CP_SAME_VIEW_OFF_NAME, sameViewOff !== '');
-        this._write(CP_LAYOUTS_NAME, t('CarPlay map layouts'));
+        this._write(CP_LAYOUTS_NAME, c.carplayLayoutsText());
         this._setSelected(CP_LAYOUTS_NAME, c.carplayLayouts() === true);
         this._write(CAPTURE_NAME, c.captureButtonText());
         this._write(CAPTURE_STATUS, c.captureText());

@@ -1777,6 +1777,16 @@ test('CarPlay map layouts: default off, greyed when unsupported, toggled through
     assert.deepStrictEqual(patch.received.filter((m) => m.cmd === 'carplay-layouts'), [{ cmd: 'carplay-layouts', on: 1 }]);
     c.toggleCarplayLayouts();
     await until('disabled', () => patch.carplayLayouts === 0 && c.carplayLayouts() === false);
+    assert.deepStrictEqual([c.carplayLayoutsEffect(), c.carplayLayoutsText(), c.restartNeeded()], [null, 'CarPlay map layouts', false]);
+    patch.setCarplayLayoutsEffect('next_connection');
+    await until('next_connection hint', () => c.carplayLayoutsEffect() === 'next_connection');
+    assert.deepStrictEqual([c.carplayLayoutsText(), c.restartNeeded()], ['CarPlay map layouts (from next connection)', false]);
+    patch.setCarplayLayoutsEffect('restart');
+    await until('restart hint', () => c.carplayLayoutsEffect() === 'restart');
+    assert.deepStrictEqual([c.carplayLayoutsText(), c.restartNeeded(), c.canRestart()], ['CarPlay map layouts (after restart)', true, true]);
+    patch.setCarplayLayoutsEffect(null);
+    await until('hint cleared', () => c.carplayLayoutsEffect() === null);
+    assert.deepStrictEqual([c.carplayLayoutsText(), c.restartNeeded()], ['CarPlay map layouts', false]);
     c.close();
 });
 

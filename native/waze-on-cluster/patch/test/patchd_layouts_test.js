@@ -44,6 +44,9 @@ write(path.join(deploy, 'state.json'), { apps: {} });
 fs.mkdirSync(wocRoot, { recursive: true });
 fs.mkdirSync(run, { recursive: true });
 write(path.join(dir, 'mounts'), 'none ' + pub + ' ecryptfs rw 0 0\n');
+var preloadLib = path.join(dir, 'libwocpatch.so');
+write(preloadLib, 'current-lib\n');
+var preloadIno = fs.statSync(preloadLib).ino;
 
 var ENV = Object.assign({}, process.env, {
     WOC_PATCH_SOCK: SOCK, WOC_PATCH_LOGS_SOCK: LOGS_SOCK, WOC_PATCH_GROUP: '', WOC_PATCH_LOGS_GROUP: '',
@@ -55,8 +58,9 @@ var ENV = Object.assign({}, process.env, {
     WOC_PROC_MOUNTS: path.join(dir, 'no-mounts'), WOC_CAPTURE_SOCK: path.join(dir, 'no-capture.sock'),
     WOC_DLT_RECEIVE: path.join(dir, 'no-dlt-receive'), WOC_DLT_RETRY_MS: '600000',
     WOC_REMOUNT_LOCK: path.join(dir, 'remount.lock'),
+    WOC_PRELOAD_LIB: preloadLib,
     WOC_VAROPT: varopt, WOC_PUBLIC: pub, WOC_DEPLOY: deploy, WOC_LAYOUT_ROOT: wocRoot, WOC_LAYOUT_RUN: run,
-    WOC_MOUNTS: path.join(dir, 'mounts'), WOC_CLAIMS_DIR: path.join(dir, 'claims')
+    WOC_MOUNTS: path.join(dir, 'mounts'), WOC_CLAIMS_DIR: path.join(dir, 'claims'), WOC_PROC: path.join(dir, 'proc')
 });
 var out = '';
 var p = cp.spawn(process.execPath, [PATCHD], { env: ENV, stdio: ['ignore', 'pipe', 'pipe'] });
@@ -131,6 +135,22 @@ function catalogue() { try { return fs.readFileSync(path.join(wocRoot, 'layouts'
     ok('run/carplay.enabled updated to 0', fs.readFileSync(path.join(run, 'carplay.enabled'), 'utf8') === '0\n');
     var clBad = await ask({ cmd: 'carplay-layouts', on: 2 }, function (m) { return m.ev === 'carplay-layouts-reply'; });
     ok('carplay-layouts rejects bad value', clBad.ok === false && clBad.carplay_layouts === 0, JSON.stringify(clBad));
+    write(path.join(dir, 'proc', '4242', 'comm'), 'carplay\n');
+    write(path.join(dir, 'proc', '4242', 'maps'), '7f000000-7f010000 r-xp 00000000 08:01 ' + preloadIno + ' ' + preloadLib + '\n');
+    write(path.join(run, 'carplay.session'), 'woclayoutsession 1\npid 4242\ngen builtin\narea 1 1920 720 0 0 1920 720 0 0 woc/panel\nend\n');
+    var stEffNext = await ask({ cmd: 'status' }, function (m) { return m.ev === 'status'; });
+    ok('status reports carplay_layouts_effect=next_connection when off with current preload while carplay still declares layouts', stEffNext.carplay_layouts_effect === 'next_connection', JSON.stringify(stEffNext.carplay_layouts_effect));
+    write(path.join(dir, 'proc', '4242', 'maps'), '7f000000-7f010000 r-xp 00000000 08:01 ' + (preloadIno + 1) + ' ' + preloadLib + ' (deleted)\n');
+    var stEffRestart = await ask({ cmd: 'status' }, function (m) { return m.ev === 'status'; });
+    ok('status reports carplay_layouts_effect=restart when off with stale preload while carplay still declares layouts', stEffRestart.carplay_layouts_effect === 'restart', JSON.stringify(stEffRestart.carplay_layouts_effect));
+    await ask({ cmd: 'carplay-layouts', on: 1 }, function (m) { return m.ev === 'carplay-layouts-reply'; });
+    var stEffOn = await ask({ cmd: 'status' }, function (m) { return m.ev === 'status'; });
+    ok('status clears carplay_layouts_effect when carplay_layouts=1 matches declared session', stEffOn.carplay_layouts_effect === null, JSON.stringify(stEffOn.carplay_layouts_effect));
+    await ask({ cmd: 'carplay-layouts', on: 0 }, function (m) { return m.ev === 'carplay-layouts-reply'; });
+    write(path.join(run, 'carplay.session'), 'woclayoutsession 1\npid 4242\noff disabled by setting\nend\n');
+    var stEffOff = await ask({ cmd: 'status' }, function (m) { return m.ev === 'status'; });
+    ok('status clears carplay_layouts_effect when session is disabled by setting', stEffOff.carplay_layouts_effect === null, JSON.stringify(stEffOff.carplay_layouts_effect));
+    fs.unlinkSync(path.join(run, 'carplay.session'));
     var logs = await ask({ cmd: 'logs' }, function (m) { return m.ev === 'logs'; }, LOGS_SOCK);
     ok('the logs ring: the catalogue and the last claim\'s outcome', logs.layouts && logs.layouts.catalogue.layouts.indexOf('com.ex.me/tall') >= 0 &&
        logs.layouts.claim && logs.layouts.claim.ok === false, JSON.stringify(logs.layouts));

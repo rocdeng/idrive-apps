@@ -1346,6 +1346,20 @@ class WazeClusterControl extends EventEmitter {
         return this._cpLayoutsAsked !== null ? this._cpLayoutsAsked : ps.carplay_layouts === 1;
     }
 
+    carplayLayoutsEffect() {
+        const ps = this.patchStatus;
+        if (!this.canSetCarplayLayouts()) {
+            return null;
+        }
+        return ps.carplay_layouts_effect === 'restart' || ps.carplay_layouts_effect === 'next_connection'
+            ? ps.carplay_layouts_effect : null;
+    }
+
+    carplayLayoutsText() {
+        const eff = this.carplayLayoutsEffect();
+        return t('CarPlay map layouts') + (eff === 'restart' ? afterRestart(true) : fromNextConnection(eff === 'next_connection'));
+    }
+
     toggleCarplayLayouts() {
         const on = this.carplayLayouts();
         if (on !== null) {
@@ -1649,7 +1663,8 @@ class WazeClusterControl extends EventEmitter {
      * where the service restarts at once this never holds. */
     restartNeeded() {
         const ps = this.patchStatus;
-        return !!(ps && (ps.carplay === 'deferred' || (ps.aa && (ps.aa.aapd === 'deferred' || ps.aa.pending))));
+        return !!(ps && (ps.carplay === 'deferred' || ps.carplay_layouts_effect === 'restart' ||
+            (ps.aa && (ps.aa.aapd === 'deferred' || ps.aa.pending))));
     }
 
     restartRequested() {

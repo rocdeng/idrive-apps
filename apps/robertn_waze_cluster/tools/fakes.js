@@ -304,6 +304,7 @@ class FakePatch extends LineServer {
         this.carplayView = undefined;
         this.viewMute = false;     /* carplay-view commands received and not answered */
         this.carplayLayouts = undefined;
+        this.carplayLayoutsEffect = undefined;
         this.layoutsMute = false;  /* carplay-layouts commands received and not answered */
         this._rebooting = false;
         this._timer = null;
@@ -357,7 +358,8 @@ class FakePatch extends LineServer {
             busy: this.busy ? 'carplay' : this.aa.state === 'busy' ? 'aa' : this._rebooting ? 'restart' : null,
             restart: this.restart, wifi: this.wifi, own_settings: this._ownSettings(),
             ...(this.carplayView !== undefined ? { carplay_view: this.carplayView } : {}),
-            ...(this.carplayLayouts !== undefined ? { carplay_layouts: this.carplayLayouts } : {}) };
+            ...(this.carplayLayouts !== undefined ? { carplay_layouts: this.carplayLayouts } : {}),
+            ...(this.carplayLayoutsEffect !== undefined ? { carplay_layouts_effect: this.carplayLayoutsEffect } : {}) };
         /* undefined: a tool before map layouts (no field) */
         if (this.layoutsPending !== undefined) s.layouts_pending = this.layoutsPending;
         return s;
@@ -430,6 +432,11 @@ class FakePatch extends LineServer {
     /* A map layout waiting for the next phone connection, as patchd sends it: a status. */
     setLayoutsPending(on) {
         this.layoutsPending = on;
+        this._broadcast(this._status());
+    }
+
+    setCarplayLayoutsEffect(eff) {
+        this.carplayLayoutsEffect = eff;
         this._broadcast(this._status());
     }
 
@@ -514,7 +521,7 @@ class FakePatch extends LineServer {
         }
         if (msg.cmd === 'reboot') {
             const deny = this._rebooting ? 'a restart is already in progress'
-                : this.carplay !== 'deferred' && !this.aa.pending ? 'no restart is pending' : null;
+                : this.carplay !== 'deferred' && !this.aa.pending && this.carplayLayoutsEffect !== 'restart' ? 'no restart is pending' : null;
             if (deny) { this._send(socket, { ev: 'reboot-reply', ok: false, reason: deny }); return; }
             this._rebooting = true;
             this.reboots++;

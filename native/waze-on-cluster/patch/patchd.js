@@ -1448,8 +1448,12 @@ function status(extra, aaExtra, opts) {
         msg.carplay_layouts = carplayLayouts;
         if (layouts) {
             msg.layouts_pending = layoutsList().pending;
+            msg.carplay_layouts_effect = carplayLayoutsEffect(st._pid);
             /* what every client was told: a status to one new client tells the others nothing */
-            if (!sock || dropped) layoutsPendingNow = msg.layouts_pending;
+            if (!sock || dropped) {
+                layoutsPendingNow = msg.layouts_pending;
+                carplayLayoutsEffectNow = msg.carplay_layouts_effect;
+            }
         }
         if (sock && !dropped) reply(sock, msg); else send(msg);
     }
@@ -3090,6 +3094,36 @@ function carplayLayoutsCmd(msg, sock) {
     status();
 }
 
+function carplayPreloadStale(pid) {
+    var curIno;
+    try { curIno = fs.statSync(inmem.LIB).ino; } catch (e) { return false; }
+    var maps = readText(path.join(PROC_DIR, String(pid), 'maps'));
+    if (maps === null) return false;
+    var found = false, current = false;
+    maps.split('\n').forEach(function (line) {
+        var f = line.trim().split(/\s+/);
+        if (f.length < 6) return;
+        var mapped = f.slice(5).join(' ');
+        if (mapped.indexOf('libwocpatch.so') >= 0) {
+            found = true;
+            if (Number(f[4]) === curIno) current = true;
+        }
+    });
+    return found && !current;
+}
+
+function carplayLayoutsEffect(cpPid) {
+    if (!layouts) return null;
+    var l = layoutsList(), sess = l.session, cpUp = sessionUp('carplay'), pid = cpPid || sess.pid || 0;
+    if (carplayLayouts === 0 && sess.declared === true) {
+        return pid > 0 && carplayPreloadStale(pid) ? 'restart' : 'next_connection';
+    }
+    if (carplayLayouts === 1 && sess.exists && !sess.declared && sess.off === 'disabled by setting') {
+        return cpUp ? 'next_connection' : null;
+    }
+    return null;
+}
+
 function reply(sock, obj) { try { sock.write(JSON.stringify(obj) + '\n'); } catch (e) {} }
 
 /* Activate a deferred change with a normal head-unit restart. Guarded so a stray or
@@ -3102,7 +3136,7 @@ function rebootCmd(sock) {
     var deny = rebooting ? 'a restart is already in progress'
         : busy ? 'another operation is running'
         : quitting ? 'patchd is stopping'
-        : !readPending(CP) && !readPending(AA) ? 'no restart is pending'
+        : !readPending(CP) && !readPending(AA) && !(layouts && carplayLayoutsEffect(0) === 'restart') ? 'no restart is pending'
         : null;
     if (!deny) {
         recent = recentReboots(now);
@@ -3248,14 +3282,14 @@ function acceptLogs(sock) {
 
 /* The cluster map layouts (layouts.js, layout_claims.js); null outside the
  * daemon. */
-var layouts = null, claims = null, layoutsPendingNow = false;
+var layouts = null, claims = null, layoutsPendingNow = false, carplayLayoutsEffectNow = null;
 var CLAIMS_GROUP = process.env.WOC_CLAIMS_GROUP || SOCK_GROUP;
 function sessionUp(name) { return !!followApp && followApp.name === name && monoMs() - sessionSeen < SESSION_END_MS; }
 function layoutsList() { return layouts.list(sessionUp('carplay'), sessionUp('aapd')); }
 /* a status to every client when the app's "applies at next phone
  * connection" line comes or goes */
 function layoutsFollow() {
-    if (layouts && clients.length && layoutsList().pending !== layoutsPendingNow) status();
+    if (layouts && clients.length && (layoutsList().pending !== layoutsPendingNow || carplayLayoutsEffect(0) !== carplayLayoutsEffectNow)) status();
 }
 function startLayouts() {
     var dir = path.dirname(SOCK);
@@ -3263,7 +3297,7 @@ function startLayouts() {
         paths: {
             varopt: process.env.WOC_VAROPT, public: process.env.WOC_PUBLIC, deploy: process.env.WOC_DEPLOY,
             root: process.env.WOC_LAYOUT_ROOT, run: process.env.WOC_LAYOUT_RUN, mounts: process.env.WOC_MOUNTS,
-            bootId: process.env.WOC_BOOT_ID
+            bootId: process.env.WOC_BOOT_ID, proc: process.env.WOC_PROC
         },
         log: log, now: monoMs, onChange: layoutsFollow
     });
