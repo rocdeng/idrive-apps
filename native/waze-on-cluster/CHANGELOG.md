@@ -2,6 +2,8 @@
 
 ## Unreleased
 
+放大简洁 HUD 各风格（巡航与导航）限速标牌内的数字字号：1–2 位数由 21 增至 27，3 位数由 17 增至 20，同时取消 `Math.min(1, d / 44)` 缩放上限使字号随圆牌直径等比缩放，并微调风格 2 限速标牌位置（`422, 32 -> 418, 34`）。
+
 ## 0.19.2
 
 `patchd` 状态新增 `carplay_layouts_effect` 字段：关闭「CarPlay 多布局模式」但运行中的 `carplay` 仍声明多布局时，若进程加载的仍是旧版 `libwocpatch.so` 则上报 `restart`（并允许执行重启命令），否则上报 `next_connection`；开启多布局且当前处于已禁用的 CarPlay 会话中时上报 `next_connection`。

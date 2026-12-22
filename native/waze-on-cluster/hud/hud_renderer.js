@@ -338,7 +338,7 @@
                 }
             }
             if (hasLimitSign(state)) {
-                drawLimitSigns(s, state, 422, 32, 44, whiteSign(s));
+                drawLimitSigns(s, state, 418, 34, 44, whiteSign(s));
             }
         }
     }
@@ -875,7 +875,7 @@
     }
     function drawSpeedSignWhite(s, cx, cy, d, limitStr) {
         drawSignCircle(s, cx, cy, d);
-        var fsz = safeFont((limitStr.length === 3 ? 17 : 21) * Math.min(1, d / 44));
+        var fsz = safeFont((limitStr.length >= 3 ? 20 : 27) * (d / 44));
         s.text(limitStr, safeX(cx) - s.measure(limitStr, fsz) / 2, centeredTextY(s, limitStr, cy, fsz), fsz, SIGN_INK);
     }
     function drawGlowDot(s, cx, cy, w, h, color) {
@@ -978,7 +978,7 @@
     function drawSpeedSignD(s, cx, cy, d, limitStr) {
         if (limitStr === null) return drawCameraBadge(s, cx, cy, d);
         drawSignCircle(s, cx, cy, d);
-        var fsz = safeFont((limitStr.length === 3 ? 17 : 21) * Math.min(1, d / 44));
+        var fsz = safeFont((limitStr.length >= 3 ? 20 : 27) * (d / 44));
         s.text(limitStr, safeX(cx) - s.measure(limitStr, fsz) / 2, centeredTextY(s, limitStr, cy, fsz), fsz, SIGN_INK, 0, true);
     }
     // 方案 D 的车道线：2 单位宽，虚线暗灰 4 实 2.5 空，实线浅灰，y 84–131。
