@@ -2,6 +2,8 @@
 
 ## Unreleased
 
+同步上游至 robertn_waze_cluster 0.11.5：适配 waze-on-cluster 0.21.3 与 cluster-render 0.11.3 的控制层和 ID7/ID8 页面更新，并修复简洁 HUD 模式下未连接渲染状态时的空值判断；保留本 fork 的简洁 HUD 风格/字号/边缘羽化、CarLife 开关及 CarPlay 多布局开关（需配套本次发布的 waze-on-cluster）。
+
 ## 0.11.1
 
 「CarPlay 多布局模式」开关新增生效时机提示：切换后按后端状态在文案后显示「（下次连接起）」或「（重启后）」；当需要重启车机以卸载旧版补丁库时，同步启用「重启车机」按钮（需配套本次发布的 waze-on-cluster）。

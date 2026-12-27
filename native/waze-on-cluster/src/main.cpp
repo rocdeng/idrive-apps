@@ -796,7 +796,8 @@ int serve(Config cfg)
         uint32_t frame_w = 0, frame_h = 0;
         HudPart hud_part;
         if (producer.take(&frame, &id, &same, &part, &frame_w, &frame_h, &hud_part, &clean)) {
-            if (!same && share.wanted())
+            const bool suppressed = producer.cluster_suppressed();
+            if (!same && !suppressed && share.wanted())
                 share.put(frame, frame_w, frame_h, part, id, now);
             uint32_t seq_w = 0, seq_h = 0;
             const bool carlife = !id8 && alt_state != AltScreen::Connected &&
@@ -818,7 +819,6 @@ int serve(Config cfg)
                 }
                 next_hud_sample_ms = now + kHudSampleIntervalMs;
             }
-            const bool suppressed = producer.cluster_suppressed();
             if (!suppressed) {
                 holding = false;
                 /* A whole picture taken right after a probe saw a map screen. */
