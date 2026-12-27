@@ -161,10 +161,11 @@ struct layouts_plan {
  * catalogue, the run folder, the render's view notice socket, the build-id
  * of Cinemo's Android Auto library, and AAL_NUMS numbers (AG_ the map's
  * geometry, AF_ the facts located in the library and in aapd). */
-#define AAL_NUMS 26
+#define AAL_NUMS 29
+#define AAL_ONE 26   /* releases 0.18.0 to 0.21.0: one stream, no OnVideoConfig */
 enum { AG_SW, AG_SH, AG_UX, AG_UY, AG_UW, AG_UH, AG_FX, AG_FY, AG_FW, AG_FH, AG_CX, AG_CY, AG_CW, AG_CH,
        AF_CALLBACKS, AF_GETDISPLAY, AF_RELEASE, AF_MARGINS, AF_CONTENT, AF_STABLE,
-       AF_DISPLAY, AF_CORE, AF_END, AF_VIDEO, AF_READY, AF_UICONFIG };
+       AF_DISPLAY, AF_CORE, AF_END, AF_VIDEO, AF_READY, AF_UICONFIG, AF_CONFIG, AG_SW2, AG_SH2 };
 struct aal_plan {
     char catalogue[PATH_MAX_], run[PATH_MAX_], view[PATH_MAX_];
     unsigned char id[ID_MAX];
@@ -242,7 +243,28 @@ static int first_object(struct dl_phdr_info *info, size_t size, void *data) {
     return 1;
 }
 
-/* The main program's GNU build-id, from its PT_NOTE segments in memory. */
+struct image_lookup { uintptr_t a; struct image img; };
+static int find_image(struct dl_phdr_info *info, size_t size, void *data) {
+    struct image_lookup *lookup = data;
+    (void)size;
+    for (int i = 0; i < info->dlpi_phnum; i++) {
+        const ElfW(Phdr) *p = &info->dlpi_phdr[i];
+        uintptr_t lo = info->dlpi_addr + p->p_vaddr;
+        if (p->p_type == PT_LOAD && lookup->a >= lo && lookup->a - lo < p->p_memsz) {
+            lookup->img = (struct image){ info->dlpi_addr, info->dlpi_phdr, info->dlpi_phnum, 1 };
+            return 1;
+        }
+    }
+    return 0;
+}
+
+static struct image image_of(const void *a) {
+    struct image_lookup lookup = { .a = (uintptr_t)a };
+    dl_iterate_phdr(find_image, &lookup);
+    return lookup.img;
+}
+
+/* The object's GNU build-id, from its PT_NOTE segments in memory. */
 static int build_id(const struct image *img, const unsigned char **id, size_t *len) {
     for (int i = 0; i < img->phnum; i++) {
         const ElfW(Phdr) *p = &img->phdr[i];
@@ -298,6 +320,22 @@ static int is(const char *s, size_t len, const char *word) { return len == strle
 static int parse_view(struct view_plan *v, const char *p, const char *nl);
 static int parse_layouts(struct layouts_plan *v, const char *p, const char *nl);
 
+static int parse_layout_header(const char **at, const char *end, char *catalogue, char *run, char *view, unsigned char *id, size_t *id_len) {
+    char *dst[] = { catalogue, run, view };
+    size_t len;
+    for (int i = 0; i < 3; i++) {
+        const char *path = field(at, end, &len);
+        if (!path || len >= PATH_MAX_ || path[0] != '/' || memchr(path, 0, len)) return -1;
+        memcpy(dst[i], path, len);
+        dst[i][len] = 0;
+    }
+    const char *hex = field(at, end, &len);
+    long n = hex ? unhex(hex, len, id, ID_MAX) : -1;
+    if (n <= 0) return -1;
+    *id_len = (size_t)n;
+    return 0;
+}
+
 /* An aa-layouts line's fields after its kind: 0, or -1 when one is missing,
  * malformed or out of range, or there is one more: the stream even and at
  * most 4096x4096, the UI, the crop (each at least 16x16, even) and the
@@ -305,22 +343,13 @@ static int parse_layouts(struct layouts_plan *v, const char *p, const char *nl);
  * the display 1 to 7; the listeners' vtables two distinct, aligned
  * addresses. */
 static int parse_aal(struct aal_plan *v, const char *p, const char *nl) {
-    size_t l[4], more = 0;
-    const char *f[4];
-    char *dst[3] = { v->catalogue, v->run, v->view };
-    for (int i = 0; i < 4; i++) if (!(f[i] = field(&p, nl, &l[i]))) return -1;
-    for (int i = 0; i < 3; i++) {
-        if (l[i] >= PATH_MAX_ || f[i][0] != '/' || memchr(f[i], 0, l[i])) return -1;
-        memcpy(dst[i], f[i], l[i]);
-        dst[i][l[i]] = 0;
-    }
-    long n = unhex(f[3], l[3], v->id, ID_MAX);
-    if (n <= 0) return -1;
-    v->id_len = (size_t)n;
+    size_t more = 0;
+    if (parse_layout_header(&p, nl, v->catalogue, v->run, v->view, v->id, &v->id_len) < 0) return -1;
     for (int i = 0; i < AAL_NUMS; i++) {
         size_t k;
         const char *x = field(&p, nl, &k);
         uint32_t val = 0;
+        if (!x && i == AAL_ONE) break;   /* the rest stays 0 */
         if (!x || k > 8) return -1;
         for (size_t j = 0; j < k; j++) {
             int h = hexval((unsigned char)x[j]);
@@ -338,7 +367,9 @@ static int parse_aal(struct aal_plan *v, const char *p, const char *nl) {
     }
     if (g[AG_FW] < 8 || g[AG_FH] < 16 || g[AG_FX] < g[AG_UX] || g[AG_FY] < g[AG_UY] || g[AG_FX] + g[AG_FW] > g[AG_UX] + g[AG_UW] ||
         g[AG_FY] + g[AG_FH] > g[AG_UY] + g[AG_UH]) return -1;
-    static const int slots[] = { AF_CALLBACKS, AF_GETDISPLAY, AF_RELEASE, AF_MARGINS, AF_CONTENT, AF_STABLE, AF_END, AF_READY, AF_UICONFIG };
+    if (g[AF_CONFIG] && (g[AG_SW2] > g[AG_SW] || g[AG_SH2] > g[AG_SH] || (g[AG_SW2] | g[AG_SH2]) & 1 || g[AG_UX] + g[AG_UW] > g[AG_SW2] ||
+        g[AG_UY] + g[AG_UH] > g[AG_SH2])) return -1;
+    static const int slots[] = { AF_CALLBACKS, AF_GETDISPLAY, AF_RELEASE, AF_MARGINS, AF_CONTENT, AF_STABLE, AF_END, AF_READY, AF_UICONFIG, AF_CONFIG };
     for (size_t i = 0; i < sizeof slots / sizeof slots[0]; i++) if (g[slots[i]] >= 256) return -1;
     if (g[AF_DISPLAY] < 1 || g[AF_DISPLAY] > 7 || !g[AF_CORE] || !g[AF_VIDEO] || (g[AF_CORE] | g[AF_VIDEO]) & 7 || g[AF_CORE] == g[AF_VIDEO]) return -1;
     return 0;
@@ -1530,8 +1561,8 @@ static char lay_uuid[KF_STR];   /* under kf_lock while the cluster's areas are d
 static int lay_map_started, lay_phone_page;
 
 /* One line on stderr: "wocpatch: <what>: " and the text. errno is kept. */
-static void vsay(const char *what, const char *fmt, va_list ap) {
-    char line[400];
+static void vsay(const char *what, size_t limit, const char *fmt, va_list ap) {
+    char line[limit];
     const int l = snprintf(line, sizeof line, "wocpatch: %s: ", what);
     const size_t cap = sizeof line - (size_t)l - 1;   /* one byte kept for the newline */
     int m = vsnprintf(line + l, cap, fmt, ap);
@@ -1545,7 +1576,7 @@ static void vsay(const char *what, const char *fmt, va_list ap) {
 static void __attribute__((format(printf, 1, 2))) kf_say(const char *fmt, ...) {
     va_list ap;
     va_start(ap, fmt);
-    vsay("keyframe", fmt, ap);
+    vsay("keyframe", 400, fmt, ap);
     va_end(ap);
 }
 
@@ -1617,26 +1648,8 @@ static int kf_force_call(void *self, const char *uuid) {
     return ((kf_force_fn)orig_of(*(void ***)self)[kf_force])(self, uuid);
 }
 
-/* The loaded object holding the address a: its load address and program
- * headers (phdr NULL when none holds it). */
-struct kf_lib { uintptr_t a, base; const ElfW(Phdr) *phdr; int phnum; };
-static int kf_lib_of(struct dl_phdr_info *info, size_t size, void *data) {
-    struct kf_lib *k = data;
-    (void)size;
-    for (int i = 0; i < info->dlpi_phnum; i++) {
-        const ElfW(Phdr) *p = &info->dlpi_phdr[i];
-        uintptr_t lo = info->dlpi_addr + p->p_vaddr;
-        if (p->p_type == PT_LOAD && k->a >= lo && k->a - lo < p->p_memsz) {
-            k->base = info->dlpi_addr;
-            k->phdr = info->dlpi_phdr;
-            k->phnum = info->dlpi_phnum;
-            return 1;
-        }
-    }
-    return 0;
-}
 /* Whether a lies in an executable segment of lib. */
-static int kf_in_code(const struct kf_lib *lib, const void *a) {
+static int kf_in_code(const struct image *lib, const void *a) {
     for (int i = 0; i < lib->phnum; i++) {
         const ElfW(Phdr) *p = &lib->phdr[i];
         uintptr_t lo = lib->base + p->p_vaddr;
@@ -1657,7 +1670,7 @@ static int kf_log_text(const char *s, const char *end, const char *start, size_t
 /* The address of the log text with the start text (len bytes, no NUL) in
  * lib's readable segments, a whole string (a NUL before it), when there is
  * one; 0 when there is none or more than one. */
-static uintptr_t kf_text_in(const struct kf_lib *lib, const char *text, size_t len) {
+static uintptr_t kf_text_in(const struct image *lib, const char *text, size_t len) {
     uintptr_t at = 0;
     int n = 0;
     for (int i = 0; i < lib->phnum; i++) {
@@ -1698,7 +1711,7 @@ static int kf_loads(const void *fn, uintptr_t text, uintptr_t *at) {
  * functions s (those in lib's code) belongs to the slot whose function
  * starts nearest before it: that slot, or -1 when no lea or more than one
  * does, or two slots share that function; -2 when code cannot be read. */
-static int kf_slot_of(void *const *s, int n, const struct kf_lib *lib, uintptr_t text) {
+static int kf_slot_of(void *const *s, int n, const struct image *lib, uintptr_t text) {
     uintptr_t at = 0, a = 0;
     int slot = -1;
     for (int i = 0; i < n; i++) {
@@ -1724,11 +1737,11 @@ static const char lay_cb_text[] = "[0x%p]->SetCallbacks(";
 static const char lay_uva_text[] = "[0x%p]->UpdateViewArea(";
 static int lay_slot_sir = -1, lay_slot_cb = -1, lay_slot_uva = -1;
 static const char *lay_slot_why = "";
-static struct kf_lib cp_lib;      /* the library of the object's class */
+static struct image cp_lib;      /* the library of the object's class */
 
 /* The slot loading the log text `text` (len bytes) once, in lib, among the n
  * slots s: its index, or -1, or -2 when code cannot be read. */
-static int cp_slot(void *const *s, int n, const struct kf_lib *lib, const char *text, size_t len) {
+static int cp_slot(void *const *s, int n, const struct image *lib, const char *text, size_t len) {
     uintptr_t t = kf_text_in(lib, text, len);
     return t ? kf_slot_of(s, n, lib, t) : -1;
 }
@@ -1741,7 +1754,6 @@ static int cp_slot(void *const *s, int n, const struct kf_lib *lib, const char *
 static int kf_obj_ok(void **vt, void *obj) {
     const void *h[2];
     void *s[VT_MAX];
-    struct kf_lib lib = { 0, 0, NULL, 0 };
     (void)obj;
     if (vt_head(vt, h) != 0 || h[0] || !ti_named(h[1], "13CinemoCarPlay") || !derives(h[1], "14ICinemoCarPlay", 4)) {
         kf_why = lay_slot_why = "its class is not CinemoCarPlay with ICinemoCarPlay at offset 0";
@@ -1749,8 +1761,7 @@ static int kf_obj_ok(void **vt, void *obj) {
     }
     int n = slots_of(vt, VT_MAX);
     if (n <= 0 || n > VT_MAX || safe_copy(s, vt, (size_t)n * sizeof *s) < 0) { kf_why = lay_slot_why = "its vtable cannot be read"; return 0; }
-    lib.a = (uintptr_t)h[1];
-    dl_iterate_phdr(kf_lib_of, &lib);
+    struct image lib = image_of(h[1]);
     if (!lib.phdr) { kf_why = lay_slot_why = "its class is in no loaded object"; return 0; }
     cp_lib = lib;
     int kf_ok = 0, lay_ok = 0;
@@ -2026,7 +2037,7 @@ static int lay_sir_offmain;
 static void __attribute__((format(printf, 1, 2))) lay_say(const char *fmt, ...) {
     va_list ap;
     va_start(ap, fmt);
-    vsay("layouts", fmt, ap);
+    vsay("layouts", 400, fmt, ap);
     va_end(ap);
 }
 
@@ -2034,18 +2045,8 @@ static void __attribute__((format(printf, 1, 2))) lay_say(const char *fmt, ...) 
  * malformed or out of range, or there is one more. The structs' fields lie
  * inside them, at their types' alignment, below 4 KiB. */
 static int parse_layouts(struct layouts_plan *v, const char *p, const char *nl) {
-    size_t l[4], more = 0;
-    const char *f[4];
-    char *dst[3] = { v->catalogue, v->run, v->view };
-    for (int i = 0; i < 4; i++) if (!(f[i] = field(&p, nl, &l[i]))) return -1;
-    for (int i = 0; i < 3; i++) {
-        if (l[i] >= PATH_MAX_ || f[i][0] != '/' || memchr(f[i], 0, l[i])) return -1;
-        memcpy(dst[i], f[i], l[i]);
-        dst[i][l[i]] = 0;
-    }
-    long n = unhex(f[3], l[3], v->id, ID_MAX);
-    if (n <= 0) return -1;
-    v->id_len = (size_t)n;
+    size_t more = 0;
+    if (parse_layout_header(&p, nl, v->catalogue, v->run, v->view, v->id, &v->id_len) < 0) return -1;
     for (int i = 0; i < LAY_GEOM + LAY_FACTS; i++) {
         size_t k;
         const char *x = field(&p, nl, &k);
@@ -2077,14 +2078,8 @@ static int parse_layouts(struct layouts_plan *v, const char *p, const char *nl) 
     return 0;
 }
 
-/* Writes text to <run>/<name> whole, by rename (0644), from a temporary
- * file of the calling thread's (an lay_off_once off carplay's main thread
- * shares none with the main loop). */
-static void lay_write(const char *name, const char *text, size_t len) {
-    char path[PATH_MAX_ + 32], tmp[PATH_MAX_ + 64];
-    snprintf(path, sizeof path, "%s/%s", lp.run, name);
-    snprintf(tmp, sizeof tmp, "%s.%ld.tmp", path, (long)syscall(SYS_gettid));
-    int saved = errno, fd = open(tmp, O_WRONLY | O_CREAT | O_TRUNC | O_CLOEXEC | O_NOFOLLOW, 0644), ok = 0;
+static int write_layout_file(const char *path, const char *tmp, const char *text, size_t len) {
+    int fd = open(tmp, O_WRONLY | O_CREAT | O_TRUNC | O_CLOEXEC | O_NOFOLLOW, 0644), ok = 0;
     if (fd >= 0) {
         size_t at = 0;
         while (at < len) {
@@ -2097,6 +2092,18 @@ static void lay_write(const char *name, const char *text, size_t len) {
         ok = close(fd) == 0 && ok && rename(tmp, path) == 0;
         if (!ok) unlink(tmp);
     }
+    return ok;
+}
+
+/* Writes text to <run>/<name> whole, by rename (0644), from a temporary
+ * file of the calling thread's (an lay_off_once off carplay's main thread
+ * shares none with the main loop). */
+static void lay_write(const char *name, const char *text, size_t len) {
+    char path[PATH_MAX_ + 32], tmp[PATH_MAX_ + 64];
+    snprintf(path, sizeof path, "%s/%s", lp.run, name);
+    snprintf(tmp, sizeof tmp, "%s.%ld.tmp", path, (long)syscall(SYS_gettid));
+    int saved = errno;
+    int ok = write_layout_file(path, tmp, text, len);
     if (!ok && !said_lay_write) { said_lay_write = 1; lay_say("%s cannot be written (%s)", path, strerror(errno)); }
     if (ok) said_lay_write = 0;
     errno = saved;
@@ -2280,6 +2287,16 @@ static int lay_catalogue(const char *path, struct lay_entry **out, int *n, char 
     return 0;
 }
 
+static int append_layout_id(char **ids, const char *id) {
+    size_t len = strlen(*ids) + strlen(id) + 2;
+    char *joined = malloc(len);
+    if (!joined) return 0;
+    snprintf(joined, len, "%s,%s", *ids, id);
+    free(*ids);
+    *ids = joined;
+    return 1;
+}
+
 /* The areas wanted (malloc'd, *n of them; the built-ins first) and their
  * kind (1 built-ins, 2 the catalogue's), with the catalogue's gen. */
 static struct lay_area *lay_build(int *n, int *kind, char *gen, size_t gcap) {
@@ -2314,12 +2331,7 @@ static struct lay_area *lay_build(int *n, int *kind, char *gen, size_t gcap) {
             t[k++] = (struct lay_area){ e[i].w, e[i].h, e[i].sw, e[i].sh, e[i].sx, e[i].sy, id };
             continue;
         }
-        size_t l = strlen(t[j].ids) + strlen(e[i].id) + 2;
-        char *ids = malloc(l);
-        if (!ids) { oom = 1; break; }
-        snprintf(ids, l, "%s,%s", t[j].ids, e[i].id);
-        free(t[j].ids);
-        t[j].ids = ids;
+        if (!append_layout_id(&t[j].ids, e[i].id)) { oom = 1; break; }
     }
     free(e);
     if (oom) { lay_free(t, k); return NULL; }
@@ -2886,8 +2898,7 @@ static int lay_ev_io(void *chan, int cond, void *data) {
 static int lay_take(void) {
     const unsigned char *id;
     size_t idlen;
-    struct image img = { cp_lib.base, cp_lib.phdr, cp_lib.phnum, cp_lib.phdr != NULL };
-    if (!img.found || build_id(&img, &id, &idlen) != 0 || idlen != lp.id_len || memcmp(id, lp.id, idlen) != 0) {
+    if (!cp_lib.found || build_id(&cp_lib, &id, &idlen) != 0 || idlen != lp.id_len || memcmp(id, lp.id, idlen) != 0) {
         lay_off_once("libNmeCarPlay is not the build the plan was made for");
         return 0;
     }
@@ -3010,12 +3021,13 @@ static void kf_init(void) {
 /* ---- Android Auto's cluster map layouts ---------------------------------- *
  *
  * (PATCH.md "Android Auto's cluster map layouts".) An aapd plan with an
- * aa-layouts line has the copy of aapd.conf ask the phone for a 1920x1080
+ * aa-layouts line has the copy of aapd.conf offer the phone a 1920x1080
  * cluster stream whose margins and insets give the map (woc/map) exactly
- * its 1280x720 geometry, and switches the cluster map's layouts live, each
- * a set of margins and insets inside that stream. What it relies on in
- * Cinemo's Android Auto library (libNmeAndroidAuto) and in aapd comes from
- * the line (the patcher's cinemo_aa_layouts_locate.js); none of the
+ * its 1280x720 geometry, then that 1280x720 stream, which the phone takes
+ * on 2.4 GHz Wi-Fi, and switches the cluster map's layouts live, each a
+ * set of margins and insets inside the stream the phone took. What it
+ * relies on in Cinemo's Android Auto library (libNmeAndroidAuto) and in
+ * aapd comes from the line (the patcher's cinemo_aa_layouts_locate.js); none of the
  * library's facts is used unless the library loaded is the build the line
  * names (GNU build-id), and none of aapd's unless aapd's listeners are the
  * vtables the line names.
@@ -3027,16 +3039,19 @@ static void kf_init(void) {
  *   - SetCallbacks(a, b, c), which aapd's CinemoAndroidAutoEvents calls with
  *     three of its bases: the two whose vtables are aapd's core and video
  *     listeners' (in whichever place) each get a copy whose
- *     slots OnEndSession (core), OnVideoReady and OnVideoUiConfigChange
- *     (video) are ours: each writes one byte to a pipe the main loop reads,
- *     then calls aapd's; OnVideoUiConfigChange of the cluster display also
+ *     slots OnEndSession (core), OnVideoReady, OnVideoConfig and
+ *     OnVideoUiConfigChange (video) are ours: each writes one byte to a
+ *     pipe the main loop reads, then calls aapd's; OnVideoUiConfigChange of the cluster display also
  *     sends the render "view <w> <h> <x> <y> <monotonic ms>" (non-blocking,
  *     dropped on failure) when the phone's margins and content insets
  *     become another area's. Nothing else runs on Cinemo's threads, and
  *     nothing of Cinemo's is called there;
  *   - from glib's default main context, on aapd's main thread (the first
- *     callback checks it): at the first OnVideoReady of the cluster display
- *     in a session, the areas (woc/map, woc/panel, then the catalogue's)
+ *     callback checks it): at the first OnVideoConfig of the cluster display
+ *     in a session (after its OnVideoReady; it names the stream the phone
+ *     took by its place in aapd.conf's list; a plan with one stream has no
+ *     OnVideoConfig, and starts at OnVideoReady), the areas that fit that
+ *     stream (woc/map, woc/panel, then the catalogue's)
  *     are written to <run>/aa.session (whole, by rename) and the phone is
  *     taken to be at woc/map's margins and insets, the ones aapd registered;
  *     each "select <seq> <index>" written to <run>/aa.request takes that
@@ -3059,13 +3074,14 @@ static void kf_init(void) {
  *     refused sessions the layouts are off for the rest of aapd's run, and
  *     aa.session says so ("off <why>"). Nothing is retried in a loop;
  *   - aa.session says off from the constructor on until a session's areas
- *     (aal_init), and again whenever the hook turns off. The run folder is
- *     there before aapd starts (the boot step makes it): one aapd cannot
- *     watch is said once, and aapd keeps the plan's stream at woc/map.
+ *     (aal_init), between sessions (aal_ended), and whenever the hook turns
+ *     off. The run folder is there before aapd starts (the boot step makes
+ *     it): one aapd cannot watch is said once, and aapd keeps the plan's stream at woc/map.
  *
  * Areas: woc/map's (index 0) is the line's UI, safe area and crop (the
- * render's rect); woc/panel's (1) the stream's top 1920x720, all of it
- * safe; a catalogue layout's its size at (0,0) with its safe area. Margins:
+ * render's rect); woc/panel's (1), in the 1920x1080 stream only, its top
+ * 1920x720, all of it safe; a catalogue layout's its size at (0,0) with its
+ * safe area. Margins:
  * the stream less the area; content and stable insets: the area less its
  * safe area. Layouts of one set of margins and insets share an area; one
  * whose margins and insets are woc/map's but whose rect is not woc/map's
@@ -3092,6 +3108,7 @@ typedef int (*aal_set_fn)(void *, const struct aal_cins *);
 typedef long (*aal_rel_fn)(void *);
 typedef int (*aal_end_fn)(void *, int);
 typedef int (*aal_ready_fn)(void *, uint32_t);
+typedef int (*aal_config_fn)(void *, uint32_t, uint32_t);
 typedef int (*aal_ui_fn)(void *, uint32_t, int, const struct aal_cins *, int, const struct aal_cins *, int, const struct aal_cins *, int, int);
 
 static struct aal_plan aal;              /* set once by the constructor */
@@ -3122,6 +3139,7 @@ static unsigned long aal_answers;
 /* aapd's main thread only: */
 static int aal_ino = -1, aal_wd = -1, aal_main, aal_main_bad, aal_watching;
 static int aal_session, aal_sess_off, aal_fails;
+static uint32_t aal_sw, aal_sh;          /* the session's stream */
 static unsigned long aal_seq, aal_seq_done, aal_seq_floor, aal_seq_waits;
 static unsigned aal_want;
 static int aal_flight;                   /* answers still awaited */
@@ -3135,7 +3153,7 @@ static int said_aal_write;               /* atomic: any thread writes */
 static void __attribute__((format(printf, 1, 2))) aal_say(const char *fmt, ...) {
     va_list ap;
     va_start(ap, fmt);
-    vsay("aa layouts", fmt, ap);
+    vsay("aa layouts", 400, fmt, ap);
     va_end(ap);
 }
 
@@ -3160,19 +3178,8 @@ static void aal_write(const char *name, const char *text, size_t len) {
     char path[PATH_MAX_ + 32], tmp[PATH_MAX_ + 40];
     snprintf(path, sizeof path, "%s/%s", aal.run, name);
     snprintf(tmp, sizeof tmp, "%s.tmp", path);
-    int saved = errno, fd = open(tmp, O_WRONLY | O_CREAT | O_TRUNC | O_CLOEXEC | O_NOFOLLOW, 0644), ok = 0;
-    if (fd >= 0) {
-        size_t at = 0;
-        while (at < len) {
-            ssize_t w = write(fd, text + at, len - at);
-            if (w < 0 && errno == EINTR) continue;
-            if (w <= 0) break;
-            at += (size_t)w;
-        }
-        ok = at == len && fchmod(fd, 0644) == 0;
-        ok = close(fd) == 0 && ok && rename(tmp, path) == 0;
-        if (!ok) unlink(tmp);
-    }
+    int saved = errno;
+    int ok = write_layout_file(path, tmp, text, len);
     if (!ok && !__atomic_exchange_n(&said_aal_write, 1, __ATOMIC_ACQ_REL)) aal_say("%s cannot be written (%s)", path, strerror(errno));
     if (ok) __atomic_store_n(&said_aal_write, 0, __ATOMIC_RELEASE);
     errno = saved;
@@ -3187,8 +3194,8 @@ static void aal_session_write(const char *text, size_t len) {
     unlock(&aal_file_lock);
 }
 
-/* aa.session saying off and why (from aapd's start until a session's areas
- * are written, and whenever the hook is off). */
+/* aa.session saying off and why (while no session's areas are written, and
+ * whenever the hook is off). */
 static void aal_session_said_off(const char *why) {
     char t[340];
     int l = snprintf(t, sizeof t, "woclayoutsession 1\npid %ld\nstream %u %u\noff %s\nend\n", (long)getpid(), aal.n[AG_SW], aal.n[AG_SH], why);
@@ -3217,8 +3224,7 @@ static void aal_free(struct aal_area *t, int n) {
 
 /* An area of w x h at (0,0) of the stream with its safe area. */
 static struct aal_area aal_area_of(uint32_t w, uint32_t h, uint32_t sw, uint32_t sh, uint32_t sx, uint32_t sy) {
-    const uint32_t *g = aal.n;
-    struct aal_area a = { { 0, g[AG_SH] - h, 0, g[AG_SW] - w }, { sy, h - sy - sh, sx, w - sx - sw }, 0, 0, w, h, sw, sh, sx, sy, NULL };
+    struct aal_area a = { { 0, aal_sh - h, 0, aal_sw - w }, { sy, h - sy - sh, sx, w - sx - sw }, 0, 0, w, h, sw, sh, sx, sy, NULL };
     return a;
 }
 
@@ -3244,7 +3250,7 @@ static struct aal_area *aal_build(int *n, char *gen, size_t gcap) {
     struct aal_area *t = calloc((size_t)ne + 2, sizeof *t);
     if (!t) { free(e); return NULL; }
     /* woc/map: the registered UI and safe area; the render's crop */
-    struct aal_area m = { { g[AG_UY], g[AG_SH] - g[AG_UY] - g[AG_UH], g[AG_UX], g[AG_SW] - g[AG_UX] - g[AG_UW] },
+    struct aal_area m = { { g[AG_UY], aal_sh - g[AG_UY] - g[AG_UH], g[AG_UX], aal_sw - g[AG_UX] - g[AG_UW] },
                           { g[AG_FY] - g[AG_UY], g[AG_UY] + g[AG_UH] - g[AG_FY] - g[AG_FH], g[AG_FX] - g[AG_UX], g[AG_UX] + g[AG_UW] - g[AG_FX] - g[AG_FW] },
                           g[AG_CX], g[AG_CY], g[AG_CW], g[AG_CH], 0, 0, 0, 0, strdup("woc/map") };
     /* its safe area in the crop's pixels, cut to it */
@@ -3254,14 +3260,14 @@ static struct aal_area *aal_build(int *n, char *gen, size_t gcap) {
     if (x1 > x0 && y1 > y0) { m.sx = x0 - g[AG_CX]; m.sy = y0 - g[AG_CY]; m.sw = x1 - x0; m.sh = y1 - y0; }
     t[0] = m;
     int k = 1, dropped = 0, oom = !t[0].ids;
-    if (g[AG_SW] >= AAL_PANEL_W && g[AG_SH] >= AAL_PANEL_H) {
+    if (aal_sw >= AAL_PANEL_W && aal_sh >= AAL_PANEL_H) {
         t[1] = aal_area_of(AAL_PANEL_W, AAL_PANEL_H, AAL_PANEL_W, AAL_PANEL_H, 0, 0);
         t[1].ids = strdup("woc/panel");
         k = 2;
         oom = oom || !t[1].ids;
     }
     for (int i = 0; !oom && i < ne; i++) {
-        if (e[i].w > g[AG_SW] || e[i].h > g[AG_SH]) { dropped++; continue; }
+        if (e[i].w > aal_sw || e[i].h > aal_sh) { dropped++; continue; }
         struct aal_area a = aal_area_of(e[i].w, e[i].h, e[i].sw, e[i].sh, e[i].sx, e[i].sy);
         int j = 0;
         for (; j < k; j++) if (ins_eq(&t[j].m, &a.m) && ins_eq(&t[j].c, &a.c)) break;
@@ -3274,12 +3280,7 @@ static struct aal_area *aal_build(int *n, char *gen, size_t gcap) {
             t[k++] = a;
             continue;
         }
-        size_t l = strlen(t[j].ids) + strlen(e[i].id) + 2;
-        char *ids = malloc(l);
-        if (!ids) { oom = 1; break; }
-        snprintf(ids, l, "%s,%s", t[j].ids, e[i].id);
-        free(t[j].ids);
-        t[j].ids = ids;
+        if (!append_layout_id(&t[j].ids, e[i].id)) { oom = 1; break; }
     }
     free(e);
     if (oom) { aal_free(t, k); return NULL; }
@@ -3294,7 +3295,7 @@ static void aal_session_file(const struct aal_area *t, int n, const char *gen) {
     for (int i = 0; i < n; i++) cap += 96 + strlen(t[i].ids);
     char *s = malloc(cap);
     if (!s) return;
-    len = appendf(s, cap, len, "woclayoutsession 1\npid %ld\nstream %u %u\ngen %s\n", (long)getpid(), aal.n[AG_SW], aal.n[AG_SH], gen);
+    len = appendf(s, cap, len, "woclayoutsession 1\npid %ld\nstream %u %u\ngen %s\n", (long)getpid(), aal_sw, aal_sh, gen);
     for (int i = 0; i < n; i++) {
         const struct aal_area *a = &t[i];
         len = appendf(s, cap, len, "area %d %u %u %u %u %u %u %u %u %s\n", i, a->w, a->h, a->x, a->y, a->sw, a->sh, a->sx, a->sy, a->ids);
@@ -3347,8 +3348,13 @@ static int aal_end_call(void *self, int reason) {
 }
 
 static int aal_ready_call(void *self, uint32_t display) {
-    if (display == aal.n[AF_DISPLAY] && __atomic_load_n(&aal_on, __ATOMIC_ACQUIRE)) aal_event('R');
+    if (!aal.n[AF_CONFIG] && display == aal.n[AF_DISPLAY] && __atomic_load_n(&aal_on, __ATOMIC_ACQUIRE)) aal_event('1');
     return ((aal_ready_fn)orig_of(*(void ***)self)[aal.n[AF_READY]])(self, display);
+}
+
+static int aal_config_call(void *self, uint32_t display, uint32_t config) {
+    if (display == aal.n[AF_DISPLAY] && __atomic_load_n(&aal_on, __ATOMIC_ACQUIRE)) aal_event(config ? '2' : '1');
+    return ((aal_config_fn)orig_of(*(void ***)self)[aal.n[AF_CONFIG]])(self, display, config);
 }
 
 static int aal_ui_call(void *self, uint32_t display, int hm, const struct aal_cins *m, int hc, const struct aal_cins *c, int hs,
@@ -3481,8 +3487,9 @@ static int aal_timeout(void *data) {
     return 0;
 }
 
-/* The session over: nothing in flight, the next one starts at OnVideoReady
- * (an 'R' read before the 'E' in this drain set aal_live again). */
+/* The session over: nothing in flight, the session file says so (the next
+ * one may have the other stream), the next one starts at its OnVideoConfig
+ * (a '1' or '2' read before the 'E' in this drain set aal_live again). */
 static void aal_ended(void) {
     lock(&aal_lock);
     aal_live = 0;
@@ -3490,6 +3497,7 @@ static void aal_ended(void) {
     aal_session = 0;
     aal_flight = 0;
     aal_back = 0;
+    if (__atomic_load_n(&aal_on, __ATOMIC_ACQUIRE)) aal_session_said_off("the phone's session ended");
 }
 
 /* The area wanted, when the session's cluster display is ready and no
@@ -3521,7 +3529,7 @@ static void aal_apply(void) {
         aal_active(aal_seq, aal_want, r);
         aal_seq_done = aal_seq;
     }
-    if (r == 0xd) aal_session = 0;   /* no session: the next one starts at OnVideoReady */
+    if (r == 0xd) aal_session = 0;   /* no session: the next one starts at its OnVideoConfig */
 }
 
 /* The request on file, when it is newer than the floor. */
@@ -3545,12 +3553,15 @@ static void aal_request(void) {
     aal_apply();
 }
 
-/* A session's cluster display ready: its areas, the phone at woc/map's
+/* A session's cluster stream chosen, the first the copy of aapd.conf lists
+ * or its second: its areas, the phone at woc/map's
  * (aapd's registered margins and insets), and the render told so; the
  * render asks for the area it wants once it has read the session's file
  * (a request written before is another session's). */
-static void aal_ready(void) {
+static void aal_start(int second) {
     if (aal_session) return;
+    aal_sw = aal.n[second ? AG_SW2 : AG_SW];
+    aal_sh = aal.n[second ? AG_SH2 : AG_SH];
     int n = 0;
     char gen[48] = "";
     if (aal_fails >= AAL_FAILS) { aal_session_off("the phone refused a layout in two sessions"); return; }
@@ -3577,7 +3588,7 @@ static void aal_ready(void) {
     aal_want = 0;
     aal_settled = 0;
     aal_seq_floor = aal_seq;
-    aal_say("session: %d areas (catalogue %s)", n, gen);
+    aal_say("session: %d areas (catalogue %s) in a %ux%u stream", n, gen, aal_sw, aal_sh);
 }
 
 static void aal_events(void) {
@@ -3585,7 +3596,7 @@ static void aal_events(void) {
     ssize_t n;
     while ((n = read(aal_ev[0], b, sizeof b)) > 0) {
         for (ssize_t i = 0; i < n; i++) {
-            if (b[i] == 'R') aal_ready();
+            if (b[i] == '1' || b[i] == '2') aal_start(b[i] == '2');
             else if (b[i] == 'E') aal_ended();
             else if (b[i] == 'U') aal_answered();
         }
@@ -3656,29 +3667,11 @@ static void aal_watch_start(void) {
 /* ---- the objects --------------------------------------------------------------- */
 
 /* Whether the loaded object holding a is the line's library build. */
-struct aal_lib { uintptr_t a; struct image img; };
-static int aal_lib_of(struct dl_phdr_info *info, size_t size, void *data) {
-    struct aal_lib *k = data;
-    (void)size;
-    for (int i = 0; i < info->dlpi_phnum; i++) {
-        const ElfW(Phdr) *p = &info->dlpi_phdr[i];
-        uintptr_t lo = info->dlpi_addr + p->p_vaddr;
-        if (p->p_type == PT_LOAD && k->a >= lo && k->a - lo < p->p_memsz) {
-            k->img.base = info->dlpi_addr;
-            k->img.phdr = info->dlpi_phdr;
-            k->img.phnum = info->dlpi_phnum;
-            k->img.found = 1;
-            return 1;
-        }
-    }
-    return 0;
-}
 static int aal_of_build(const void *a) {
-    struct aal_lib k = { (uintptr_t)a, { 0, NULL, 0, 0 } };
+    struct image img = image_of(a);
     const unsigned char *id;
     size_t len;
-    dl_iterate_phdr(aal_lib_of, &k);
-    return k.img.found && build_id(&k.img, &id, &len) == 0 && len == aal.id_len && memcmp(id, aal.id, len) == 0;
+    return img.found && build_id(&img, &id, &len) == 0 && len == aal.id_len && memcmp(id, aal.id, len) == 0;
 }
 
 /* What a vtable says of its class, for the log: "<name> at <offset>". */
@@ -3747,13 +3740,13 @@ static int aal_hook(void *obj, uintptr_t want, const int *slots, void *const *fn
  * whichever place aapd hands them) hooked. */
 static int aal_cb_call(void *self, void *a, void *b, void *c) {
     if (__atomic_load_n(&aal_on, __ATOMIC_ACQUIRE)) {
-        const int es[] = { (int)aal.n[AF_END] }, vs[] = { (int)aal.n[AF_READY], (int)aal.n[AF_UICONFIG] };
-        void *const ef[] = { (void *)aal_end_call }, *const vf[] = { (void *)aal_ready_call, (void *)aal_ui_call };
+        const int es[] = { (int)aal.n[AF_END] }, vs[] = { (int)aal.n[AF_READY], (int)aal.n[AF_UICONFIG], (int)aal.n[AF_CONFIG] };
+        void *const ef[] = { (void *)aal_end_call }, *const vf[] = { (void *)aal_ready_call, (void *)aal_ui_call, (void *)aal_config_call };
         void *const l[] = { a, b, c };
         int core = 0, video = 0;
         for (int i = 0; i < 3; i++) {
             if (!core && aal_hook(l[i], aal_base + aal.n[AF_CORE], es, ef, 1) == 0) core = 1;
-            else if (!video && aal_hook(l[i], aal_base + aal.n[AF_VIDEO], vs, vf, 2) == 0) video = 1;
+            else if (!video && aal_hook(l[i], aal_base + aal.n[AF_VIDEO], vs, vf, aal.n[AF_CONFIG] ? 3 : 2) == 0) video = 1;
         }
         if (!core || !video) {
             if (!__atomic_exchange_n(&said_aal_cb, 1, __ATOMIC_ACQ_REL)) aal_session_off("aapd's listeners are not the vtables the plan names");
@@ -3993,18 +3986,10 @@ static long mono_s(void) {
 }
 
 static void __attribute__((format(printf, 1, 2))) view_say(const char *fmt, ...) {
-    char line[300];
-    int n = snprintf(line, sizeof line, "wocpatch: cluster view: ");
     va_list ap;
     va_start(ap, fmt);
-    int m = vsnprintf(line + n, sizeof line - (size_t)n - 1, fmt, ap);
+    vsay("cluster view", 300, fmt, ap);
     va_end(ap);
-    if (m < 0) return;
-    n += m < (int)(sizeof line - (size_t)n - 1) ? m : (int)(sizeof line - (size_t)n - 2);
-    line[n++] = '\n';
-    int saved = errno;
-    (void)!write(2, line, (size_t)n);
-    errno = saved;
 }
 
 /* A close notification from the last report can arrive during the next
@@ -4237,7 +4222,6 @@ static void *view_info(void *a, void *b, void *c) {
         if (p0 && p1) {
             ((cfappend_fn)VA(VF_APPEND))(list, p0);
             ((cfappend_fn)VA(VF_APPEND))(list, p1);
-            err = 0;
             if (((cfcount_fn)VA(VF_COUNT))(list) == 2) {
                 if (panels_fail()) view_say("/info: the phone kept ending its sessions after displayPanels: they are left out from now on");
                 else {
@@ -4354,24 +4338,6 @@ static int code_patch(unsigned char *a, const unsigned char *b, int prot) {
     return ok ? 0 : -1;
 }
 
-/* The loaded object holding o->a: its image. */
-static int lib_of(struct dl_phdr_info *info, size_t size, void *data) {
-    struct { uintptr_t a; struct image img; } *o = data;
-    (void)size;
-    for (int i = 0; i < info->dlpi_phnum; i++) {
-        const ElfW(Phdr) *p = &info->dlpi_phdr[i];
-        uintptr_t lo = info->dlpi_addr + p->p_vaddr;
-        if (p->p_type == PT_LOAD && o->a >= lo && o->a - lo < p->p_memsz) {
-            o->img.base = info->dlpi_addr;
-            o->img.phdr = info->dlpi_phdr;
-            o->img.phnum = info->dlpi_phnum;
-            o->img.found = 1;
-            return 1;
-        }
-    }
-    return 0;
-}
-
 /* The protection of the library's executable segment holding [va, va+n), or -1. */
 static int exec_seg(const struct image *img, uintptr_t va, size_t n) {
     for (int j = 0; j < img->phnum; j++) {
@@ -4407,29 +4373,26 @@ static unsigned char *near_stub(uintptr_t a, uintptr_t to) {
 static void view_take(void *obj) {
     void **vt;
     char why[120];
-    struct { uintptr_t a; struct image img; } o;
     const unsigned char *id;
     size_t idlen;
     if (((uintptr_t)obj & 7) || safe_copy(&vt, obj, sizeof vt) < 0 || !vt || ((uintptr_t)vt & 7)) { view_off("the ICinemoCarPlay cannot be read"); return; }
     void **own = orig_of(vt), **real = own ? own : vt;
-    memset(&o, 0, sizeof o);
-    o.a = (uintptr_t)real;
-    dl_iterate_phdr(lib_of, &o);
-    if (!o.img.found || build_id(&o.img, &id, &idlen) != 0 || idlen != vp.id_len || memcmp(id, vp.id, idlen) != 0) {
+    struct image img = image_of(real);
+    if (!img.found || build_id(&img, &id, &idlen) != 0 || idlen != vp.id_len || memcmp(id, vp.id, idlen) != 0) {
         view_off("libNmeCarPlay is not the build the plan was made for");
         return;
     }
-    view_base = o.img.base;
+    view_base = img.base;
     int n = slots_of(real, VT_MAX), slot = -1, hits = 0;
     for (int i = 0; i < n && n <= VT_MAX; i++) {
         void *f;
         if (safe_copy(&f, real + i, sizeof f) == 0 && (uintptr_t)f == view_base + vp.f[VF_NIGHT]) { slot = i; hits++; }
     }
     unsigned char *site = (unsigned char *)(view_base + vp.f[VF_SITE]);
-    int prot = exec_seg(&o.img, vp.f[VF_SITE], 5);
+    int prot = exec_seg(&img, vp.f[VF_SITE], 5);
     int32_t rel;
     if (hits != 1) { snprintf(why, sizeof why, "SetNightMode is in %d slots of its vtable", hits); view_off(why); return; }
-    if (prot < 0 || exec_seg(&o.img, vp.f[VF_INFO], 1) < 0 || site[0] != 0xe8 || (memcpy(&rel, site + 1, 4), (uintptr_t)(site + 5 + rel)) != view_base + vp.f[VF_INFO]) {
+    if (prot < 0 || exec_seg(&img, vp.f[VF_INFO], 1) < 0 || site[0] != 0xe8 || (memcpy(&rel, site + 1, 4), (uintptr_t)(site + 5 + rel)) != view_base + vp.f[VF_INFO]) {
         view_off("the /info call site is not a call of AirPlayCopyServerInfo");
         return;
     }

@@ -2,6 +2,24 @@
 
 ## Unreleased
 
+## 0.11.3
+
+Recover from a failed overlay and keep other layers visible when an app sends an invalid frame or display setting.
+
+## 0.11.2
+
+Route shutdown signals through the renderer’s event loop even when logging is enabled, so the renderer can release its display slots and disconnect cleanly.
+
+## 0.11.1
+
+On iDrive 7, the map can still appear when the instrument cluster refuses
+a different panel and a display reply is missing or delayed.
+
+## 0.11.0
+
+An app that hosts the map can name the place for its turn card there, and the
+map's producer is told where.
+
 ## 0.10.0
 
 An app that hosts the map can name the map layout it wants there, and the map's

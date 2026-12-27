@@ -53,6 +53,7 @@ var fs = require('fs');
 var path = require('path');
 var cp = require('child_process');
 var crypto = require('crypto');
+var fsyncPath = require('./patch_record.js').fsyncPath;
 
 var STATE_DIR = process.env.WOC_STATE_DIR || '/var/opt/waze-on-cluster';
 var RUN_DIR = process.env.WOC_PRELOAD_DIR || '/run/woc-preload';
@@ -109,11 +110,6 @@ function ensureDir(d) {
 function sha256(buf) { return crypto.createHash('sha256').update(buf).digest('hex'); }
 function readOr(f, enc) { try { return fs.readFileSync(f, enc); } catch (e) { return null; } }
 
-function fsyncPath(p) {
-    var fd = fs.openSync(p, 'r');
-    try { fs.fsyncSync(fd); } finally { fs.closeSync(fd); }
-}
-
 /* Writes data to file whole: a temporary file (PID-suffixed so concurrent
  * writers do not collide), fsynced unless sync is false (tmpfs /run files),
  * renamed, and the folder synced. Throws when it cannot; the previous file
@@ -137,12 +133,13 @@ function writeWhole(file, data, mode, sync) {
  * with a redirect; v 4 for one releases before 0.17.0 must not arm: a
  * carplay plan with a cp-view line; v 5 for one releases before 0.18.0 must
  * not arm: a carplay plan with a cp-layouts line; v 6 for one releases
- * before 0.18.0 must not arm: an aapd plan with an aa-layouts line), or
- * null. */
+ * before 0.18.0 must not arm: an aapd plan with an aa-layouts line; v 7 for
+ * one releases before 0.21.1 must not arm: that line with a second stream),
+ * or null. */
 function readRecord(name) {
     var r = null;
     try { r = JSON.parse(fs.readFileSync(paths(name).record, 'utf8')); } catch (e) { return null; }
-    return r && typeof r === 'object' && (r.v === 1 || r.v === 2 || r.v === 3 || r.v === 4 || r.v === 5 || r.v === 6) ? r : null;
+    return r && typeof r === 'object' && (r.v === 1 || r.v === 2 || r.v === 3 || r.v === 4 || r.v === 5 || r.v === 6 || r.v === 7) ? r : null;
 }
 
 /* Whether the record describes the target and its inputs as they are now,
@@ -249,14 +246,14 @@ function makePlan(name, args, timeoutMs, cb) {
         var proven = sum.coding === 'ok' && same && prior.proven === true && prior.trial !== true &&
             (prior.enabled === true || prior.by === 'user');
         var onTrial = !proven;
-        /* v 6 (sum.record 6, an aapd plan with an aa-layouts line), v 5
+        /* v 7 (sum.record 7, an aapd plan with an aa-layouts line), v 5
          * (sum.record 5, a carplay plan with a cp-layouts line), v 4
          * (sum.record 4, one with a cp-view line only) and v 3
          * (sum.record 3, every other aapd plan): a plan only this release's
          * library applies whole, which no earlier release reads. v 2: a
          * plan made while the coding could not be read, which releases
          * before 0.14.19 must not arm: their readRecord reads v 1 only. */
-        var rec = { v: sum.record >= 3 && sum.record <= 6 ? sum.record : sum.coding === 'unreadable' ? 2 : 1, enabled: true, target: t.target, ino: st1.ino, size: st1.size, mtime: st1.mtime.getTime(), sha256: sum.sha256,
+        var rec = { v: sum.record >= 3 && sum.record <= 7 ? sum.record : sum.coding === 'unreadable' ? 2 : 1, enabled: true, target: t.target, ino: st1.ino, size: st1.size, mtime: st1.mtime.getTime(), sha256: sum.sha256,
             build: sum.build, version: sum.version, planSha256: sum.planSha256, edits: sum.edits, writes: sum.writes, args: args,
             inputs: inputs, copies: copies, proven: proven, trial: onTrial, at: new Date().toISOString() };
         if (sum.rev) rec.rev = sum.rev;
@@ -473,8 +470,9 @@ var VIEW_FACTS = 30;
 var LAYOUTS_NUMS = 27;
 /* An aa-layouts line's numbers after its three paths and the library's
  * build-id: the map's geometry (14), cinemo_aa_layouts_locate.js LIB_FACTS
- * (6) and AAPD_FACTS (6). */
-var AA_LAYOUTS_NUMS = 26;
+ * (6) and AAPD_FACTS (7), and the second stream (2). Releases 0.18.0 to
+ * 0.21.0 wrote AA_LAYOUTS_ONE of them: one stream, no OnVideoConfig. */
+var AA_LAYOUTS_NUMS = 29, AA_LAYOUTS_ONE = 26;
 /* A plan's edits ([{name, va, stock, patched}]), redirects ([[from, to]]),
  * cp-view line ({ conf, state, build }, or null), cp-layouts line
  * ({ catalogue, run, view, build }, or null), aa-layouts line ({ catalogue,
@@ -492,7 +490,7 @@ function parsePlan(text) {
                  f.slice(3).every(function (x) { return /^[0-9a-f]+$/.test(x); })) view = { conf: f[1], state: f[2], build: f[3] };
         else if (f[0] === 'cp-layouts' && f.length === 5 + LAYOUTS_NUMS && !layouts && f.slice(1, 4).every(function (x) { return x[0] === '/'; }) &&
                  f.slice(4).every(function (x) { return /^[0-9a-f]+$/.test(x); })) layouts = { catalogue: f[1], run: f[2], view: f[3], build: f[4] };
-        else if (f[0] === 'aa-layouts' && f.length === 5 + AA_LAYOUTS_NUMS && !aaLayouts && f.slice(1, 4).every(function (x) { return x[0] === '/'; }) &&
+        else if (f[0] === 'aa-layouts' && (f.length === 5 + AA_LAYOUTS_NUMS || f.length === 5 + AA_LAYOUTS_ONE) && !aaLayouts && f.slice(1, 4).every(function (x) { return x[0] === '/'; }) &&
                  f.slice(4).every(function (x) { return /^[0-9a-f]{1,40}$/.test(x); }))
             aaLayouts = { catalogue: f[1], run: f[2], view: f[3], build: f[4], nums: f.slice(5).map(function (x) { return parseInt(x, 16); }) };
         else if (f[0] === 'end' && f.length === 2 && Number(f[1]) === edits.length) ended = true;

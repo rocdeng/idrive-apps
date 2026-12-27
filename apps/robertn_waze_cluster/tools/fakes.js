@@ -67,12 +67,22 @@ class LineServer extends EventEmitter {
     }
 
     listen() {
-        try {
-            fs.unlinkSync(this.path);
-        } catch (e) {
-            /* no stale socket */
-        }
-        return new Promise((resolve) => this._server.listen(this.path, resolve));
+        return new Promise((resolve, reject) => {
+            const onError = (err) => {
+                this._server.removeListener('listening', onListening);
+                reject(err);
+            };
+            const onListening = () => {
+                this._server.removeListener('error', onError);
+                // A failed test can exit with its socket still in the directory.
+                const close = () => this._server.close();
+                process.prependOnceListener('exit', close);
+                this._server.once('close', () => process.removeListener('exit', close));
+                resolve();
+            };
+            this._server.once('error', onError);
+            this._server.listen(this.path, onListening);
+        });
     }
 
     close() {
@@ -121,14 +131,9 @@ class LineServer extends EventEmitter {
             }
         });
         socket.on('error', () => {});
-        socket.on('close', () => this._onClose(socket));
+        socket.on('close', () => this._clients.delete(socket));
         this._onConnect(socket);
     }
-
-    /* subclasses override */
-    _onConnect() {}
-    _onClose() {}
-    _onCommand() {}
 }
 
 class FakeRender extends LineServer {
@@ -149,6 +154,8 @@ class FakeRender extends LineServer {
         /* iDrive 8 (idrive8()): the cluster draws the map itself */
         this.native = false;
         this.hudStandard = 0;
+        this.hudMax = 0;   /* hud_max_pct; 0: a tool before it */
+        this.hudRoom = null;   /* [hud_room_x, hud_room_y]; null: a tool before them */
         this.turnCard = 'top';   /* as shipped; null: a tool without the turn card */
         this.carplayCard = undefined;   /* 0 or 1 where the phone can draw the card */
         this.turnCardBlocked = null;   /* the cluster setting that keeps the card empty: 'off' or 'assisted_driving_view' */
@@ -156,12 +163,13 @@ class FakeRender extends LineServer {
     }
 
     /* iDrive 8's render: state native, the cluster always on, the turn box
-     * not held, the HUD's default 85 %, the HUD map as it is (hudState, else
-     * showing). */
+     * not held, the HUD's default 85 % and widest 100 %, the HUD map as it is
+     * (hudState, else showing). */
     idrive8() {
         this.native = true;
         this.guideDisabled = 1;
         this.hudStandard = 85;
+        this.hudMax = 100;
         this._set('native', null, null, 'Shown by the cluster');
     }
 
@@ -189,6 +197,8 @@ class FakeRender extends LineServer {
                 hud_width_pct: this.hudWidth || 0, hud_x: this.hudX || 0, hud_y: this.hudY || 0 });
             if (this.hudFade !== null) s.hud_edge_fade_pct = this.hudFade || 0;
             if (this.hudStandard) s.hud_standard_pct = this.hudStandard;
+            if (this.hudMax) s.hud_max_pct = this.hudMax;
+            if (this.hudRoom) Object.assign(s, { hud_room_x: this.hudRoom[0], hud_room_y: this.hudRoom[1] });
             if (this.hudKeep !== null) s.hud_keep_shown = this.hudKeep;
         }
         /* turnCard null: a tool without the turn card */
@@ -216,10 +226,6 @@ class FakeRender extends LineServer {
     _onConnect(socket) {
         this._send(socket, this._status());
         this.backlog.forEach((line) => this._send(socket, { ev: 'log', line }));
-    }
-
-    _onClose(socket) {
-        this._clients.delete(socket);
     }
 
     _onCommand(msg) {
@@ -451,10 +457,6 @@ class FakePatch extends LineServer {
         this._send(socket, this._status());
     }
 
-    _onClose(socket) {
-        this._clients.delete(socket);
-    }
-
     _onCommand(msg, socket) {
         this.received.push(msg);
         this.emit('command', msg);
@@ -624,10 +626,6 @@ class FakeLogs extends LineServer {
         this._send(socket, this.state());
     }
 
-    _onClose(socket) {
-        this._clients.delete(socket);
-    }
-
     _onCommand(msg) {
         this.received.push(msg);
         this.emit('command', msg);
@@ -649,7 +647,27 @@ class FakeLogs extends LineServer {
     }
 }
 
-module.exports = { FakeRender, FakePatch, FakeLogs, RENDER_PAGE, RENDER_FPS };
+const sleep = (ms) => new Promise((resolve) => setTimeout(resolve, ms));
+function until(what, check, ms) {
+    const deadline = Date.now() + (ms || 2000);
+    return new Promise((resolve, reject) => {
+        const poll = () => {
+            if (check()) resolve();
+            else if (Date.now() > deadline) reject(new Error(`timed out waiting for ${what}`));
+            else setTimeout(poll, 10);
+        };
+        poll();
+    });
+}
+
+/* Keep socket names below the macOS limit of 104 bytes. */
+function testDir() {
+    const dir = fs.mkdtempSync('/tmp/woc-');
+    process.on('exit', () => fs.rmdirSync(dir));
+    return dir;
+}
+
+module.exports = { testDir, sleep, until, FakeRender, FakePatch, FakeLogs, RENDER_PAGE, RENDER_FPS };
 
 if (require.main === module) {
     const render = new FakeRender(process.argv[2] || '/tmp/woc-render.sock');
@@ -658,8 +676,20 @@ if (require.main === module) {
     patch.on('command', (m) => console.log(`patch  <- ${JSON.stringify(m)}`));
     render.log('fake render tool started');
     patch.log('fake patch daemon started');
-    process.stdin.on('data', () => render.stream(render.state === 'idle'));
-    Promise.all([render.listen(), patch.listen()])
-        .then(() => console.log(`fake render on ${render.path}\nfake patch on ${patch.path}\n` +
-            'Enter starts or stops the CarPlay stream'));
+    const stop = () => {
+        process.stdin.pause();
+        render.close();
+        patch.close();
+    };
+    process.once('SIGINT', stop);
+    process.once('SIGTERM', stop);
+    Promise.all([render.listen(), patch.listen()]).then(() => {
+        process.stdin.on('data', () => render.stream(render.state === 'idle'));
+        console.log(`fake render on ${render.path}\nfake patch on ${patch.path}\n` +
+            'Enter starts or stops the CarPlay stream');
+    }).catch((err) => {
+        console.error(err.message);
+        process.exitCode = 1;
+        stop();
+    });
 }

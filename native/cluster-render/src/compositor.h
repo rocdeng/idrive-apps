@@ -222,6 +222,17 @@ struct SceneLayers {
     int32_t order = 0, over = 0;
 };
 
+/* Where a host wants the hosted producer's turn card, in the host's target
+ * (PROTOCOL.md "The host's turn card"): centred on x and at most w wide, the
+ * upper edge of a card at the top at top, the lower edge of one at the
+ * bottom at bottom (0: no place there). w 0: no card. */
+struct HostCard {
+    int32_t x = 0, top = 0, bottom = 0;
+    uint32_t w = 0;
+    bool within(const Rect &r) const;
+    std::string text() const;   /* for the status; empty: no card */
+};
+
 /* A scene content showing another target's content (PROTOCOL.md "host"): at
  * rect in its own target, the part src of the hosted target; shown 0:
  * nowhere. edge: drawn on the videos other clients draw inside rect there
@@ -238,6 +249,7 @@ struct Host {
      * to every client in the host event and never interpreted here
      * (PROTOCOL.md "host", layout); empty: none. */
     std::string layout;
+    HostCard card;   /* carried in the host event too */
 };
 
 class Compositor : public Scenes {
@@ -456,7 +468,9 @@ public:
      * producer's videos (other clients' on into marked with hosted's name,
      * LayerParams::hosted) are stacked just under the anchor, or just over
      * it when it is exclusive, and over any seen layer an eligible host it
-     * won over drew over the rect, so neither hides them. */
+     * won over drew over the rect, so neither hides them. With a place for
+     * a turn card (Host::card), images marked so are stacked there too, just
+     * over those videos. */
     bool host_layers(uint64_t owner, int into, int hosted, const Host &h, std::string *err);
     void unhost_layers(uint64_t owner, int hosted);
     /* A host from layers' rect and part are at least this big: smaller,
@@ -605,7 +619,7 @@ public:
     void set_clock(int64_t (*clock_us)()) { clock_us_ = clock_us; }
     /* Layers by id, for status reports. */
     std::vector<const Layer *> layers() const;
-    /* The sum of the target's layers' write_stats(). */
+    /* All writes to the target, including layers and composites since dropped. */
     WriteStats write_stats(int target) const;
     std::vector<const Asset *> assets() const;
     uint64_t owner_of(uint32_t id) const;
@@ -697,6 +711,7 @@ private:
         std::map<int, Host> hosts;   /* by hosted target */
     };
     struct Target {
+        WriteStats retired;   /* writes made before a layer or composite was removed */
         bool flushing = false;   /* slots_->flushing() at the last render() */
         int64_t key_tokens = 0;  /* its key bucket's bytes (refill_keys()) */
         std::unique_ptr<Graph> graph;

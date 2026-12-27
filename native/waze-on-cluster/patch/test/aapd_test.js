@@ -61,11 +61,7 @@ var UNPROVEN = (function () {
 var section = process.argv[2];
 if (section && !['patcher', 'hooks', 'head-unit', 'socket', 'recovery'].includes(section)) throw Error('Unknown section ' + section);
 function selected(name) { return !section || section === name; }
-var fails = 0;
-function ok(name, cond, detail) {
-    process.stdout.write((cond ? 'ok   ' : 'FAIL ') + name + (detail !== undefined && !cond ? '  — ' + detail : '') + '\n');
-    if (!cond) fails++;
-}
+var ok = require('./checks.js')();
 function sha(x) { return crypto.createHash('sha256').update(Buffer.isBuffer(x) ? x : fs.readFileSync(x)).digest('hex'); }
 /* The waits below are for a condition, each bounded by HANG_MS only so that
  * a hang ends the run: no wait depends on how fast the host is. */
@@ -205,6 +201,7 @@ if (selected('patcher')) (function patcherTests() {
     });
     var r = plan(unit());
     ok('coding 7: planned, the summary names it', r.code === 0 && r.sum.coding === 'ok' && r.sum.variant === 7, r.out);
+    ok('a build with the ready start: revision 3, record 3', r.code === 0 && r.sum.rev === 3 && r.sum.record === 3, r.out);
     [[0, 'not supported on this car (kombi nicht_aktiv: no cluster display is coded)'], [9, 'built in on this cluster (kombi ic_box_high: CarPlay and Android Auto stream the cluster map themselves)'],
      [10, 'built in on this cluster (kombi ic_box_mid: CarPlay and Android Auto stream the cluster map themselves)'], [1, 'not supported on this cluster (kombi high_35up; the map is made for high_4_1)'],
      [2, 'not supported on this cluster (kombi mid_35up_apix; the map is made for high_4_1)'],
@@ -237,8 +234,6 @@ if (selected('patcher')) (function patcherTests() {
     var nro = patcher(nr, ['overlay', '--plan', r.plan, '--conf-copy', r.copy]).out;
     ok('no ready start: the overlay reads the plan patched, the ready start not applied', /^readystart:\s+NOT APPLIED \(/m.test(nro) && /^gate:\s+PATCHED$/m.test(nro) &&
         /^redirect:\s+REDIRECTED \(\/etc\/aapd\.conf -> /m.test(nro) && /^overlay:\s+ok$/m.test(nro), nro);
-    r = plan(unit());
-    ok('a build with the ready start: revision 3, record 3', r.code === 0 && r.sum.rev === 3 && r.sum.record === 3, r.out);
     /* A dynamic relocation over the ready start: the first .rela entry's
      * offset moved there. */
     function relocOverReady(b) {
@@ -339,7 +334,6 @@ if (selected('patcher')) (function patcherTests() {
     }), ['redirect /etc/aapd.conf /run/aapd.conf', 'end 5']).join('\n') + '\n';
     ok('plan: the five sites of the proven build at their addresses, stock to patched, and the redirect', p.code === 0 && lines === want, lines);
     ok('plan: onAlternateVideoReady ends with a tail jump to requestStream', /\nedit readystart 1d3bbf 488b44240864483304252800000075074883c4185b5dc3 4889ef4883c4185b5de9630300000f1f80000000006690\n/.test(lines));
-    ok('plan: no edit of the config path; its reads redirected to /run/aapd.conf', !/\nedit confpath /.test(lines) && /\nredirect \/etc\/aapd\.conf \/run\/aapd\.conf\n/.test(lines));
     ok('plan: aapd and aapd.conf not written, not even their times', fs.readFileSync(t.bin).equals(SRC) && sha(t.conf) === sha(SRCCONF) &&
         fs.statSync(t.bin).mtime.getTime() === st0.mtime.getTime() && fs.statSync(t.conf).mtime.getTime() === cst0.mtime.getTime() && !fs.existsSync(t.bin + '.woc-orig'));
     ok('plan: its summary names the build, the edits, the geometry, the revision and the SHA-256 of the plan, the copy and aapd.conf', !!p.sum && !('provenBuild' in p.sum) &&
@@ -363,19 +357,24 @@ if (selected('patcher')) (function patcherTests() {
     ok('plan: without Cinemo\'s Android Auto library, no aa-layouts line, record 3, and why', p.sum.record === 3 && !/\naa-layouts /.test(lines) &&
         /libNmeAndroidAuto\.so: ENOENT$/.test(p.sum.layouts), JSON.stringify(p.sum));
     if (fs.existsSync(AA_LIB)) {
-        /* The cluster map's layouts: the line, the wide copy, record 6. */
+        /* The cluster map's layouts: the line, the wide copy, record 7. */
         process.env.WOC_CINEMO_AA = AA_LIB;
         var pl = plan(unit()), ll = fs.readFileSync(pl.plan, 'utf8');
         ok('layouts: the plan has the aa-layouts line: the files, the library, the map in the 1920x1080 stream, the facts', pl.code === 0 &&
             ll === lines.replace('\nend 5\n', '\naa-layouts /var/opt/waze-on-cluster/layouts /run/waze-on-cluster/layouts /run/waze-on-cluster/view.sock ' +
-                '523deb44ffc333af0ee3cdd15f741548cc3bd0eb 780 438 0 0 500 234 150 54 250 1b0 0 0 500 234 6 12 1 f 10 11 1 9011c8 5 9012a0 4 5\nend 5\n'), ll);
-        ok('layouts: record 6, located', pl.sum.record === 6 && pl.sum.layouts === 'located' && pl.sum.planSha256 === sha(pl.plan), JSON.stringify(pl.sum));
+                '523deb44ffc333af0ee3cdd15f741548cc3bd0eb 780 438 0 0 500 234 150 54 250 1b0 0 0 500 234 6 12 1 f 10 11 1 9011c8 5 9012a0 4 5 2 500 2d0\nend 5\n'), ll);
+        ok('layouts: record 7, located', pl.sum.record === 7 && pl.sum.layouts === 'located' && pl.sum.planSha256 === sha(pl.plan), JSON.stringify(pl.sum));
         var wk = JSON.parse(fs.readFileSync(pl.copy, 'utf8')).SCREENS.KOMBI_DISPLAY, wc = wk.CODEC_DEFINITION.HIGH_1080P, ws = wk.DIMENSIONS['12.3'];
         ok('layouts: the copy asks for a 1920x1080 stream with the map\'s UI, safe area and density where the 1280x720 one has them',
             wc.CODEC_WIDTH === 1920 && wc.CODEC_HEIGHT === 1080 && wc.HORIZONTAL_MARGIN_SIZE === 640 && wc.VERTICAL_MARGIN_SIZE === 516 &&
             wc.OFFSET_LEFT_TARGET_VIEWPORT === 0 && wc.OFFSET_TOP_TARGET_VIEWPORT === 0 && wc.WIDTH_TARGET_VIEWPORT === 1280 && wc.HEIGHT_TARGET_VIEWPORT === 564 &&
             wc.REPORTED_SCREEN_DENSITY === 180 && wc.FRAME_RATE === 30 && ws.SA_OFFSET_LEFTPIXELS === 336 && ws.SA_OFFSET_TOPPIXELS === 84 &&
             ws.SA_WIDTHPIXELS === 592 && ws.SA_HEIGHTPIXELS === 432, JSON.stringify(wc));
+        /* The phone takes 1920x1080 over 5 GHz only: the 1280x720 stream second. */
+        var nd = JSON.parse(fs.readFileSync(p.copy, 'utf8')).SCREENS.KOMBI_DISPLAY.CODEC_DEFINITION.HIGH_1080P;
+        ok('layouts: the copy lists the 1280x720 stream after it, with the codec definition a plan without layouts asks for; 10.25"\'s list left stock',
+            wk.CODEC_SUPPORTED['12.3'].join() === 'HIGH_1080P,WOC_720P' && JSON.stringify(wk.CODEC_DEFINITION.WOC_720P) === JSON.stringify(nd) && nd.CODEC_HEIGHT === 720 &&
+            wk.CODEC_SUPPORTED['10.25'].join() === 'MID_1080P' && Object.keys(wk.CODEC_DEFINITION).join() === 'MID_1080P,HIGH_1080P,WOC_720P', JSON.stringify(wk));
         var lo = patcher(t, ['overlay', '--plan', pl.plan, '--conf-copy', pl.copy]).out;
         ok('layouts: the overlay reads the plan patched and the copy as ours, in the wide stream', /^overlay:\s+ok$/m.test(lo) &&
             /^geometry:\s+PATCHED \(180 dpi, card shown, crop 1280x720:0,0,1280,564, 30 fps, in a 1920x1080 stream\)$/m.test(lo), lo);
@@ -440,11 +439,15 @@ if (selected('patcher')) (function patcherTests() {
     every = true;
     conf.DENSITIES.forEach(function (d) {
         conf.CARDS.forEach(function (cd) {
-            var w = conf.transform(origText, d, cd, false, true), e = conf.edited(origText, w);
-            if (!e || e.dpi !== d || e.card !== cd || e.fps !== 30 || e.wide !== true || conf.otherFile(w, origText) || conf.stockOriginal(w) !== origText) every = false;
+            var w = conf.transform(origText, d, cd, false, true), e = conf.edited(origText, w), one = JSON.parse(w).SCREENS.KOMBI_DISPLAY;
+            if (!e || e.dpi !== d || e.card !== cd || e.fps !== 30 || e.wide !== true || !conf.check(w)) every = false;
+            /* the copy releases 0.18.0 to 0.21.0 made: the 1920x1080 stream alone */
+            w = w.replace(', "WOC_720P"', '').replace(/, "WOC_720P": \{[^}]*\}/, '');
+            e = conf.edited(origText, w);
+            if (w.indexOf('WOC_720P') >= 0 || !conf.edited(w, w) || conf.stockOriginal(w) !== origText || !e || e.dpi !== d || e.card !== cd || e.wide !== true || one.CODEC_DEFINITION.WOC_720P.REPORTED_SCREEN_DENSITY !== d) every = false;
         });
     });
-    ok('every density and card in the 1920x1080 stream is recognised as such, the original\'s file, put back from the shipped values', every);
+    ok('every density and card in the 1920x1080 stream is recognised as such, with the 1280x720 one after it and without; neither taken for an original', every);
     /* The frame rate is optional: an aapd.conf whose cluster codec has no
      * FRAME_RATE plans every edit and the geometry, and leaves the rate out. */
     var nu = unit();
@@ -1987,6 +1990,6 @@ function headUnitTests() {
     if (selected('head-unit')) headUnitTests();
     if (selected('socket')) await socketTests();
     if (selected('recovery')) await recoveryTests();
-    process.stdout.write(fails ? fails + ' FAILED\n' : 'all passed\n');
-    process.exit(fails ? 1 : 0);
+    process.stdout.write(ok.fails ? ok.fails + ' FAILED\n' : 'all passed\n');
+    process.exit(ok.fails ? 1 : 0);
 })().catch(function (e) { ok('no exception', false, e.stack); process.exit(1); });

@@ -61,6 +61,7 @@ var ARCHIVE_MAX = 16 * 1024 * 1024;
 var MIN_FREE = 64 * 1024 * 1024;
 var NAME = /^woc-logs-(\d{4})(\d{2})(\d{2})T(\d{2})(\d{2})(\d{2})(Z|\+0800)\.tar\.gz$/;
 var PART = /^\.woc-logs-.*\.part$/;
+var LOCK = /^\.woc-logs-\d{8}T\d{6}Z\.lock$/;
 var CLIENTS = 8;
 var LINE_MAX = 4096;
 var FAIL_MAX = 10;
@@ -100,8 +101,12 @@ function prune(dir, keep, saving) {
     }
     if (saving) return;
     try {
-        fs.readdirSync(dir).filter(function (n) { return PART.test(n); })
-            .forEach(function (n) { try { fs.unlinkSync(path.join(dir, n)); } catch (e) { /* gone */ } });
+        fs.readdirSync(dir).forEach(function (n) {
+            try {
+                if (PART.test(n)) fs.unlinkSync(path.join(dir, n));
+                if (LOCK.test(n)) fs.rmdirSync(path.join(dir, n));
+            } catch (e) { /* gone or not empty */ }
+        });
     } catch (e) { /* no folder */ }
 }
 

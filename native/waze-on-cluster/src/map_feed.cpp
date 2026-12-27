@@ -3,6 +3,7 @@
 #include "map_feed.h"
 
 #include <algorithm>
+#include <cmath>
 #include <cstdio>
 #include <cstdlib>
 #include <cstring>
@@ -30,6 +31,12 @@ bool target_size(const std::string &targets, const std::string &name, uint32_t *
         return std::sscanf(t.c_str() + colon + 1, "%ux%u", w, h) == 2;
     }
     return false;
+}
+
+/* The HUD map's widest size on the renderer's backend. */
+unsigned hud_max_pct(const std::string &backend)
+{
+    return backend == "id8" ? kId8HudMaxPct : kHudMaxPct;
 }
 
 /* Why always_packed does not apply to a layer (MapFeed::unpacked_why_). */
@@ -84,7 +91,6 @@ MapFeed::MapFeed(const FeedConfig &cfg)
         target_states_[t] = state;
         if (t != drawn_target())
             return;
-        target_state_ = state;
         holder_ = holder;
     };
     client_.on_host = [this](const cr::Host &h) {
@@ -136,7 +142,6 @@ void MapFeed::make_layer()
     refused_.clear();
     layer_state_ = "stalled";
     layer_reason_.clear();
-    target_state_.clear();
     holder_.clear();
     /* Hidden by its host: no layer anywhere, nothing sent. */
     if (hosted() && !host_.shown)
@@ -330,12 +335,15 @@ void MapFeed::set_card(const std::vector<uint8_t> *rgba, unsigned w, unsigned h,
 void MapFeed::sync_card()
 {
     /* only over a map shown at its picture's size on a cluster target of
-     * the feed's own (the card's place is in the picture's pixels), and
-     * only while that map is shown and its video live: not before its
-     * first frame, stalled or refused. Otherwise no layer at all. */
+     * the feed's own (the card's place is in the picture's pixels), or at
+     * the place its host gives the card, and only while that map is shown
+     * and its video live: not before its first frame, stalled or refused.
+     * Otherwise no layer at all. */
     const bool live = lo_.visible && layer_state_ != "stalled" && layer_state_ != "error" && layer_state_ != "hidden";
-    const bool want = !card_px_.empty() && !card_refused_ && layer_ && live && !hosted() && !scaling_ && !layout() &&
-                      cfg_.target != "hud" && lo_.w == cfg_.video.w && lo_.h == cfg_.video.h;
+    const bool placed = hosted() ? host_.card_w && (host_.card_bottom || !card_bottom_anchor_) &&
+                                       layer_state_ != "waiting"
+                                 : !scaling_ && !layout() && lo_.w == cfg_.video.w && lo_.h == cfg_.video.h;
+    const bool want = !card_px_.empty() && !card_refused_ && layer_ && live && placed && cfg_.target != "hud";
     if (!want || (card_layer_ && card_lo_.target != lo_.target)) {
         if (card_layer_)
             client_.drop(card_layer_);
@@ -363,6 +371,17 @@ void MapFeed::sync_card()
     lo.pivot = true;
     lo.px = card_w_ / 2.0f;
     lo.py = card_bottom_anchor_ ? card_h_ : 0;
+    lo.hosted = lo_.hosted;
+    if (hosted()) {
+        /* at most as wide as the host's place, and inside its rect */
+        const int half = (card_w_ + 1) / 2;
+        lo.sx = lo.sy = std::min({lo.sx, host_.card_w / (2.0f * half), host_.h / (float)card_h_});
+        const int tall = std::min((int)std::ceil(card_h_ * lo.sy), (int)host_.h);
+        lo.x = host_.card_x - half;
+        lo.px = half;
+        lo.y = card_bottom_anchor_ ? std::max(host_.card_bottom, host_.y + tall) - (int)card_h_
+                                   : std::min(host_.card_top, host_.y + (int)host_.h - tall);
+    }
     if (!card_layer_) {
         cr::ImageOptions io;
         io.w = card_w_;
@@ -396,8 +415,18 @@ void MapFeed::set_host(const cr::Host &h)
 {
     if (h == host_)
         return;
+    cr::Host map = h;   /* the host's, but for the card's place */
+    map.card_x = host_.card_x;
+    map.card_top = host_.card_top;
+    map.card_bottom = host_.card_bottom;
+    map.card_w = host_.card_w;
+    const bool card_only = map == host_;
     host_ = h;
-    host_unusable_ = remake_ = false;
+    if (card_only) {
+        sync_card();   /* the map stays as it is */
+        return;
+    }
+    host_unusable_ = remake_ = card_refused_ = false;
     part_ = OutputPart();   /* the next layer's, if any */
     if (!hosted())
         log_info("render: %s is not hosted any more: the map on its own target", cfg_.target.c_str());
@@ -476,16 +505,17 @@ crk::QuadRect MapFeed::quad(uint32_t tw, uint32_t th) const
     /* the shape of what the HUD shows: the frame, or a layout's part of it */
     const MapRect src = shown_part();
     crk::QuadRect q;
-    /* iDrive 8's HUD scene is the HUD's map box itself: the default is the
-     * widest size, not the kit's fitted box */
+    /* iDrive 8's HUD scene is the HUD's map box itself: a default of its
+     * own, not the kit's fitted box */
     const bool f_series = tw == kFSeriesHudWidth && th == kFSeriesHudHeight;
+    const unsigned max = hud_max_pct(client_.backend);
     const unsigned pct = cfg_.hud_width_pct ? cfg_.hud_width_pct
-                         : client_.backend == "id8" ? kHudMaxPct
+                         : client_.backend == "id8" ? kId8HudStandardPct
                          : f_series ? kHudStandardPct : 0;
     if (!pct) {
         q = crk::map_quad(tw, th, src.w, src.h);
     } else {
-        uint64_t w = (uint64_t)tw * (pct > kHudMaxPct ? kHudMaxPct : pct) / 100;
+        uint64_t w = (uint64_t)tw * (pct > max ? max : pct) / 100;
         uint64_t h = (w * src.h + src.w / 2) / src.w;
         if (h > th) {
             h = th;
@@ -500,6 +530,8 @@ crk::QuadRect MapFeed::quad(uint32_t tw, uint32_t th) const
     q.y = (uint32_t)(y < 0 ? 0 : y > ymax ? ymax : y);
     placed_x_ = (int)q.x - (int)cx;
     placed_y_ = (int)q.y - (int)cy;
+    room_x_ = (int)cx;
+    room_y_ = (int)cy;
     return q;
 }
 
@@ -930,6 +962,8 @@ FeedStatus MapFeed::status(const std::string &decode, const std::string &stream)
     s.hosted = hosted();
     s.hud_width_pct = cfg_.hud_width_pct;
     s.hud_offset_x = placed_x_;
+    s.hud_room_x = room_x_;
+    s.hud_room_y = room_y_;
     s.hud_keep_shown = cfg_.hud_keep_shown;
     s.hud_edge_fade_pct = cfg_.hud_edge_fade_pct;
     s.hud_offset_y = placed_y_;
@@ -938,7 +972,8 @@ FeedStatus MapFeed::status(const std::string &decode, const std::string &stream)
     s.guide_hold = cfg_.guide_hold;
     auto g = client_.guide_disabled.find(cfg_.target);
     s.guide_disabled = client_.connected() && g != client_.guide_disabled.end() && g->second;
-    s.hud_standard_pct = client_.connected() && client_.backend == "id8" ? kHudMaxPct : 0;
+    s.hud_max_pct = client_.connected() ? hud_max_pct(client_.backend) : 0;
+    s.hud_standard_pct = client_.connected() && client_.backend == "id8" ? kId8HudStandardPct : 0;
     s.disabled = disabled();
     char cap[96] = "";
     if (cap_kb_ && cap_kb_ < max_kb_)
@@ -946,28 +981,22 @@ FeedStatus MapFeed::status(const std::string &decode, const std::string &stream)
     if (!refused_.empty()) {
         s.state = "error";
         s.reason = refused_;
-        s.page = decode;
     } else if (!client_.connected()) {
         s.state = down_long_ ? "error" : "starting";
         s.reason = down_long_ ? "cluster renderer not reachable" : "waiting for the cluster renderer";
-        s.page = decode;
     } else if (frozen_ && live_) {
         s.state = "frozen";
         s.reason = "the phone's cluster stream froze";
-        s.page = decode;
     } else if (!live_) {
         s.state = "idle";
-        s.page = decode;
     } else if (picture_ != Picture::Shown) {
         s.state = "idle";   /* the layer hidden: the stock map shows */
-        s.page = decode;
         s.reason = stream;
         s.stream_reason = !stream.empty();
         if (stream.empty() && picture_ == Picture::Blank)
             s.reason = kWaiting;
     } else if (hosted() && !host_.shown) {
         s.state = "idle";   /* no layer: nothing sent */
-        s.page = decode;
         s.reason = kHostHidden;
     } else if (layer_state_ == "shown") {
         s.state = "showing";
@@ -978,7 +1007,6 @@ FeedStatus MapFeed::status(const std::string &decode, const std::string &stream)
         s.stream_reason = !stream.empty();
     } else if (layer_state_ == "waiting" || layer_state_ == "suspended") {
         s.state = "starting";
-        s.page = decode;
         if (layer_state_ == "suspended")
             s.reason = "under an alert on the cluster";
         else if (holder_ == "stock")
@@ -990,13 +1018,13 @@ FeedStatus MapFeed::status(const std::string &decode, const std::string &stream)
     } else if (layer_state_ == "error") {
         s.state = "error";
         s.reason = layer_reason_;
-        s.page = decode;
     } else {
         s.state = "idle";   /* stalled: no frames yet, or none for idle_ms */
-        s.page = decode;
         s.reason = stream;
         s.stream_reason = !stream.empty();
     }
+    if (s.page.empty())
+        s.page = decode;
     return s;
 }
 

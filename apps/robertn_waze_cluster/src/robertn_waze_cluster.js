@@ -74,7 +74,9 @@ const ROW_CHARS = 90;
 const PRESS_DEDUPE_MS = 400;
 const HIDE_SETTLE_MS = 800;
 const LANG_INIT_WAIT_MS = 150;
+/* The HMI's context, by the instance of the CID. */
 const HMI_CONTEXT = ['de.bmw.infotainment.hmi.hmicontext.HMIContext', 'HMI_CID'];
+const HMI_CONTEXT_ID8 = ['de.bmw.infotainment.hmi.hmicontext2.HMIContext2', '1'];
 const { t } = i18n;
 const QR_DIR = path.join(fs.existsSync('/dev/shm') ? '/dev/shm' : os.tmpdir(),
     `robertn_waze_cluster_qr_${typeof process.getuid === 'function' ? process.getuid() : 'x'}`);
@@ -220,12 +222,12 @@ class WazeClusterApp extends OnlineApp {
         }
         this._bind(AA_CARD_NAME, () => {
             /* as for the turn box: patchd's answer decides the tick */
-            delete this._written[`selected:${AA_CARD_NAME}`];
+            delete this._written[`cell:${AA_CARD_NAME}:0:eParam_RowSelected`];
             this._control.toggleCard();
         });
         this._bind(CP_SAME_VIEW_NAME, () => {
             /* as for the turn box: patchd's answer decides the tick */
-            delete this._written[`selected:${CP_SAME_VIEW_NAME}`];
+            delete this._written[`cell:${CP_SAME_VIEW_NAME}:0:eParam_RowSelected`];
             this._control.toggleSameView();
         });
         this._bind(CP_LAYOUTS_NAME, () => {
@@ -236,28 +238,29 @@ class WazeClusterApp extends OnlineApp {
         this._bind(GUIDE_NAME, () => {
             /* the HMI ticks or unticks the box itself; the render's answer
              * decides what it shows */
-            delete this._written[`selected:${GUIDE_NAME}`];
+            delete this._written[`cell:${GUIDE_NAME}:0:eParam_RowSelected`];
             this._control.toggleGuidance();
         });
         this._bind(TURN_CARD_SHOW_NAME, () => this._control.showTurnCardExample());
         this._bind(HUD_KEEP_NAME, () => {
             /* as for the turn box: the render's answer decides the tick */
-            delete this._written[`selected:${HUD_KEEP_NAME}`];
+            delete this._written[`cell:${HUD_KEEP_NAME}:0:eParam_RowSelected`];
             this._control.toggleHudKeep();
             this._render();
         });
         this._bind(PROFILE_NAME, () => {
             /* as for the turn box: patchd's answer decides the tick */
-            delete this._written[`selected:${PROFILE_NAME}`];
+            delete this._written[`cell:${PROFILE_NAME}:0:eParam_RowSelected`];
             this._profiles.setOwn(!this._profiles.own);
             this._render();
         });
-        // The SDK selects the item before the control can accept or refuse it.
+        // Lists deliver only the component action. The SDK selects each pick
+        // before the control can accept or refuse it, even in quick succession.
         [[SHOW_ON_NAME, this._shownOnChoices(), (v) => this._control.showOn(v)], [TURN_CARD_NAME, TURN_CARD_MODES, (v) => this._control.setTurnCard(v)],
             [CP_TURN_CARD_NAME, TURN_CARD_MODES, (v) => this._control.setTurnCard(v)],
             [CP_COLOURS_NAME, MAP_COLOURS, (v) => this._control.setMapColours(v)]]
             .filter(([name]) => name !== CP_TURN_CARD_NAME || !this._id8())
-            .forEach(([name, values, set]) => this._components[name].on('action', (ev) => this._press(name, () => {
+            .forEach(([name, values, set]) => this._components[name].on('action', (ev) => this._action(name, () => {
                 delete this._written[`cell:${name}:SelectedItem`];
                 set(values[ev && ev.row]);
                 this._render();
@@ -267,7 +270,7 @@ class WazeClusterApp extends OnlineApp {
         [[TURN_CARD_SIZE_NAME, (step) => this._control.setTurnCardSizeStep(step)], [HUD_SIZE_NAME, (step) => this._control.setHudSizeStep(step)], [AA_ZOOM_NAME, (step) => this._control.setZoomStep(step)]]
             .filter(([name]) => name !== TURN_CARD_SIZE_NAME || !this._id8())
             .forEach(([name, set]) => this._components[name].on('changed', (step) => {
-                if (step !== this._written[`cell:${name}:0:Value`]) {
+                if (step !== this._lastValue(`cell:${name}:0:Value`)) {
                     logger.info(`SLIDER ${name} ${step}`);
                     delete this._written[`cell:${name}:0:Value`];
                     set(step);
@@ -327,12 +330,9 @@ class WazeClusterApp extends OnlineApp {
         this._state.on('visible', (event) => this._pageVisible('main', isTrue(event && event.visible)));
         this._logsState.on('visible', (event) => this._pageVisible('logs', isTrue(event && event.visible)));
         this._removeStaleQr();
-        const waitLang = langReady ? Promise.race([langReady, new Promise((resolve) => {
-            const tm = setTimeout(resolve, LANG_INIT_WAIT_MS);
-            if (tm.unref) {
-                tm.unref();
-            }
-        })]) : Promise.resolve();
+        const waitLang = Promise.race([langReady, new Promise((resolve) => {
+            setTimeout(resolve, LANG_INIT_WAIT_MS).unref();
+        })]);
         return Promise.all([this._state.updateResources(), this._logsState.updateResources(), waitLang]).then(() => {
             logger.info(`page ready: ${names.length} components found`);
             this._rhmiReady = true;
@@ -346,7 +346,7 @@ class WazeClusterApp extends OnlineApp {
      * start. */
     _setupLanguage() {
         logger.info(`languages: en ${i18n.codes().join(' ')}`);
-        const [iface, instance] = HMI_CONTEXT;
+        const [iface, instance] = this._id8() ? HMI_CONTEXT_ID8 : HMI_CONTEXT;
         let proxy;
         return Promise.resolve()
             .then(() => someipBuilders.buildTypedProxy(iface, instance))
@@ -372,7 +372,7 @@ class WazeClusterApp extends OnlineApp {
         names.forEach((name) => this._components[name].on('focus', ({ row, value }) => {
             // Only value lists signal focus by row. Other controls also send
             // row 0 while the HMI lays out the page, even when hidden.
-            if (this._written[`visible:${name}`] === false) return;
+            if (this._lastValue(`visible:${name}`) === false) return;
             const list = MAIN[name] && MAIN[name].choices;
             if (isTrue(value) || (list && value == null && row != null)) {
                 show(name, row);
@@ -401,6 +401,10 @@ class WazeClusterApp extends OnlineApp {
             return;
         }
         this._lastPress[name] = now;
+        this._action(name, handler);
+    }
+
+    _action(name, handler) {
         logger.info(`BUTTON ACTION ${name}`);
         try {
             handler();
@@ -458,7 +462,6 @@ class WazeClusterApp extends OnlineApp {
         if (page === 'logs') {
             if (visible) {
                 this._logs.open();
-                this._renderLogs();
             } else {
                 this._logs.close();
             }
@@ -498,7 +501,6 @@ class WazeClusterApp extends OnlineApp {
             if (this._shownPage === 'logs') {
                 this._pages.logs = true;
                 this._logs.open();
-                this._renderLogs();
             }
         } else {
             this._control.close();
@@ -517,12 +519,25 @@ class WazeClusterApp extends OnlineApp {
     }
 
     /* ---- rendering ---- */
-    /* Writes text into a component's row unless it already shows it. */
     _write(name, text) {
-        if (this._written[name] !== text) {
-            this._written[name] = text;
-            Promise.resolve(this._components[name].setValue(0, 'Text', text, 'Text'))
-                .catch((err) => logger.warn(`${name} render failed: ${err && err.message}`));
+        this._writeCell(name, 'Text', text, 'Text', 0);
+    }
+
+    _lastValue(key) {
+        const entry = this._written[key];
+        return entry && entry.value;
+    }
+
+    // setStepValue emits changed synchronously. An older rejection can
+    // arrive after the same value has been written again, even after restore.
+    async _writeChanged(key, value, write) {
+        const entry = { value };
+        this._written[key] = entry;
+        try {
+            await write();
+        } catch (err) {
+            if (this._written[key] === entry) delete this._written[key];
+            logger.warn(`${key} failed: ${err && err.message}`);
         }
     }
 
@@ -531,13 +546,12 @@ class WazeClusterApp extends OnlineApp {
      * the slider's own setStepValue, which keeps its step in step with it. */
     _writeCell(name, cell, value, type, row) {
         const key = `cell:${name}:${row == null ? '' : `${row}:`}${cell}`;
-        if (this._written[key] !== value) {
-            this._written[key] = value;
+        if (this._lastValue(key) === value) return;
+        this._writeChanged(key, value, () => {
             const comp = this._components[name];
-            Promise.resolve(cell === 'Value' && comp.setStepValue ? comp.setStepValue(value)
-                : row == null ? comp.setValue(cell, value, type) : comp.setValue(row, cell, value, type))
-                .catch((err) => logger.warn(`${name} ${cell} failed: ${err && err.message}`));
-        }
+            if (cell === 'Value' && comp.setStepValue) return comp.setStepValue(value);
+            return row == null ? comp.setValue(cell, value, type) : comp.setValue(row, cell, value, type);
+        });
     }
 
     _selectedRow(name) {
@@ -583,37 +597,27 @@ class WazeClusterApp extends OnlineApp {
         if (this._focus.name === hidden) this._focus = { name: active };
     }
 
-    /* Enables a component unless it already holds that state (the
-     * value list and the slider have no setEnabled, only the property). */
     _setEnabled(name, enabled) {
-        const key = `enabled:${name}`;
-        if (this._written[key] !== enabled) {
-            this._written[key] = enabled;
-            const comp = this._components[name];
-            Promise.resolve(comp.setEnabled ? comp.setEnabled(enabled) : comp.setProperty('Enabled', enabled ? 1 : 0, 'UInt'))
-                .catch((err) => logger.warn(`${name} enable failed: ${err && err.message}`));
-        }
+        this._setBoolean(name, 'Enabled', enabled);
     }
 
-    /* Shows or hides a component unless it already holds that state. */
     _setVisibleComp(name, visible) {
-        const key = `visible:${name}`;
-        if (this._written[key] !== visible) {
-            this._written[key] = visible;
-            const comp = this._components[name];
-            Promise.resolve(comp.setVisible ? comp.setVisible(visible) : comp.setProperty('Visible', visible ? 1 : 0, 'UInt'))
-                .catch((err) => logger.warn(`${name} visibility failed: ${err && err.message}`));
-        }
+        this._setBoolean(name, 'Visible', visible);
     }
 
-    /* Ticks or unticks a checkbox unless it already holds that state. */
+    /* Sliders and value lists can lack the SDK setter. */
+    _setBoolean(name, property, value) {
+        const key = `${property.toLowerCase()}:${name}`;
+        if (this._lastValue(key) === value) return;
+        this._writeChanged(key, value, () => {
+            const comp = this._components[name];
+            const setter = `set${property}`;
+            return comp[setter] ? comp[setter](value) : comp.setProperty(property, value ? 1 : 0, 'UInt');
+        });
+    }
+
     _setSelected(name, selected) {
-        const key = `selected:${name}`;
-        if (this._written[key] !== selected) {
-            this._written[key] = selected;
-            Promise.resolve(this._components[name].setValue(0, 'eParam_RowSelected', selected, 'Bool'))
-                .catch((err) => logger.warn(`${name} select failed: ${err && err.message}`));
-        }
+        this._writeCell(name, 'eParam_RowSelected', selected, 'Bool', 0);
     }
 
     _render() {
@@ -688,7 +692,7 @@ class WazeClusterApp extends OnlineApp {
         this._write(GUIDE_NAME, t("Hide BMW's turn box"));
         this._setSelected(GUIDE_NAME, !!hide && !unavailable);
         if (this._id8()) {
-            [TURN_CARD_NAME, CP_COLOURS_NAME, CP_SAME_VIEW_NAME, CP_LAYOUTS_NAME, AA_ENABLE_NAME, AA_DISABLE_NAME, AA_ZOOM_NAME, AA_CARD_NAME]
+            [GUIDE_NAME, HUD_KEEP_NAME, TURN_CARD_NAME, CP_COLOURS_NAME, CP_SAME_VIEW_NAME, CP_LAYOUTS_NAME, AA_ENABLE_NAME, AA_DISABLE_NAME, AA_ZOOM_NAME, AA_CARD_NAME]
                 .forEach((name) => this._setVisibleComp(name, false));
         } else {
             this._writeTurnCard();
@@ -725,7 +729,7 @@ class WazeClusterApp extends OnlineApp {
             this._setEnabled(HUD_STYLE_NAME, c.canChangeHudStyle());
         }
         this._write(HUD_POS_NAME, c.hudPositionText());
-        Object.values(HUD_MOVE_NAMES).forEach((n) => this._setEnabled(n, adjust));
+        Object.keys(HUD_MOVE_NAMES).forEach((dir) => this._setEnabled(HUD_MOVE_NAMES[dir], c.canMoveHud(dir)));
         this._setEnabled(HUD_CENTRE_NAME, c.canCentreHud());
         this._renderPreview();
         this._renderLogsPreview();

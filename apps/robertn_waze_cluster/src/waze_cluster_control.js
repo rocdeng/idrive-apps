@@ -17,7 +17,8 @@
  *                    the map's settings (patchd saves them)
  *     tool -> app   {"ev":"status","state":"idle"|"starting"|"showing"|"frozen"|"error"|"unsupported"|"native",
  *                    "target","page","reason","hide_bmw_guidance","guide_disabled","cluster","hud",
- *                    "hud_state","hud_width_pct","hud_standard_pct","hud_x","hud_y","hud_keep_shown"}
+ *                    "hud_state","hud_width_pct","hud_standard_pct","hud_max_pct","hud_x","hud_y","hud_room_x","hud_room_y",
+ *                    "hud_keep_shown"}
  *                   (hud_keep_shown 0|1, absent from a tool before it; hud_standard_pct:
  *                    the default size's width where it is not iDrive 7's, as on iDrive 8)
  *                   (unsupported: the head unit refuses the tool, which stays idle;
@@ -140,11 +141,10 @@ const RESTART_FAILED = { refused: 'not accepted', stayed: 'the head unit stayed 
 
 /* The native central-map slot's size, which the patch advertises to the phone. */
 const SIZE = '1088x480';
-/* The HUD map's size: HUD_STEP_PCT steps from HUD_MIN_PCT to HUD_MAX_PCT (85 %, the widest the HUD shows
- * whole), HUD_SIZE_STEPS of them. Standard (0) counts as the render's hud_standard_pct, else HUD_STANDARD_PCT,
- * about what iDrive 7's fitted box is. */
-const HUD_MIN_PCT = 30, HUD_MAX_PCT = 85, HUD_STEP_PCT = 5, HUD_STANDARD_PCT = 57;
-const HUD_SIZE_STEPS = (HUD_MAX_PCT - HUD_MIN_PCT) / HUD_STEP_PCT;
+/* The HUD map's size: HUD_SIZE_STEPS steps of HUD_STEP_PCT up to the widest the HUD shows whole, the render's
+ * hud_max_pct (100 % on iDrive 8), else HUD_MAX_PCT. Standard (0) counts as the render's hud_standard_pct,
+ * else HUD_STANDARD_PCT, about what iDrive 7's fitted box is. */
+const HUD_SIZE_STEPS = 11, HUD_STEP_PCT = 5, HUD_MAX_PCT = 85, HUD_STANDARD_PCT = 57;
 const CARD_MIN_PCT = 75, CARD_MAX_PCT = 150, CARD_STEP_PCT = 5;
 /* Where the map can show, the choices in their order on the page. */
 const SHOWN_ON = ['cluster', 'hud', 'both', 'simple', 'off'];
@@ -172,7 +172,6 @@ class LineSocket extends EventEmitter {
         this._log = o.log || { info() {}, warn() {} };
         this._onMessage = o.onMessage || function () {};
         this.link = 'down';
-        this.linkCode = null;
         this._open = false;
         this._socket = null;
         this._buf = '';
@@ -251,7 +250,6 @@ class LineSocket extends EventEmitter {
             if (this._socket === socket) {
                 this._log.info(`connected to ${this.path}`);
                 this.link = 'up';
-                this.linkCode = null;
                 this.emit('connect');
             }
         });
@@ -266,7 +264,6 @@ class LineSocket extends EventEmitter {
             }
             const code = (err && err.code) || 'ERROR';
             this.link = code === 'ENOENT' ? 'absent' : code === 'ECONNREFUSED' ? 'refused' : 'failed';
-            this.linkCode = code;
             this._log.warn(`${this.path}: ${code}`);
         });
         socket.on('close', () => {
@@ -311,7 +308,7 @@ class LineSocket extends EventEmitter {
                         break;
                     }
                 }
-                this._onMessage(msg, line);
+                this._onMessage(msg);
             }
         }
     }
@@ -434,7 +431,6 @@ class WazeClusterControl extends EventEmitter {
         this._bootIdPath = o.bootIdPath || BOOT_ID_PATH;
         this._zoomSettleMs = o.zoomSettleMs != null ? o.zoomSettleMs : ZOOM_SETTLE_MS;
         this._lastPatchCmd = 'apply';
-        this._restartRequested = false;   /* a restart was asked for; waiting for the unit to go down */
         this._wakeTimer = null;
         this._forget();
         this.captureState = { state: 'unavailable' };
@@ -642,8 +638,7 @@ class WazeClusterControl extends EventEmitter {
      * restart, or a restart was asked for: no other is taken. */
     busy() {
         const ps = this.patchStatus;
-        return this._restartRequested || !!(ps && (ps.busy || ps.state === 'busy' || (ps.aa && ps.aa.state === 'busy') ||
-            (ps.restart && ps.restart.state === 'restarting')));
+        return this.restartRequested() || !!(ps && (ps.busy || ps.state === 'busy' || (ps.aa && ps.aa.state === 'busy')));
     }
 
     /* ---- CarPlay ---- */
@@ -684,12 +679,8 @@ class WazeClusterControl extends EventEmitter {
     }
 
     _shows(display) {
-        const rs = this.renderStatus;
-        if (!this._askedShownOn && !(rs && (rs[display] === 0 || rs[display] === 1))) {
-            return null;
-        }
         const on = this.shownOn();
-        if (on === 'simple') return display === 'cluster' ? rs && rs.cluster === 1 : false;
+        if (on === 'simple') return display === 'cluster' ? !!(this.renderStatus && this.renderStatus.cluster === 1) : false;
         return on === null ? null : on === 'both' || on === display;
     }
 
@@ -698,8 +689,7 @@ class WazeClusterControl extends EventEmitter {
     canChooseShownOn() {
         const conflict = this.patchStatus && this.patchStatus.conflict;
         if (this.native() && conflict && !/^built in on this cluster/.test(conflict)) return false;
-        return this.render.connected() && this.connectedPatch() && this.clusterOn() !== null && this.hudOn() !== null &&
-            !!this._writeTarget();
+        return this.render.connected() && this.connectedPatch() && this.shownOn() !== null && !!this._writeTarget();
     }
 
     /* Shows the map on the cluster, the HUD, both or neither ('off': BMW's
@@ -802,18 +792,23 @@ class WazeClusterControl extends EventEmitter {
         return this.canChooseShownOn() && this.hudOn() === true && !this.hudDisabled();
     }
 
-    /* The size as a slider position, 0 (HUD_MIN_PCT) to HUD_SIZE_STEPS
-     * (HUD_MAX_PCT); Standard sits at the step at or below its width (the
-     * render's hud_standard_pct: 85 % on iDrive 8, else ~57 %). Null while
-     * the render has not said. */
+    /* The size at slider position 0, %: 30 on iDrive 7, 45 on iDrive 8. */
+    _hudMinPct() {
+        const rs = this.renderStatus, max = rs && typeof rs.hud_max_pct === 'number' ? rs.hud_max_pct : HUD_MAX_PCT;
+        return max - HUD_SIZE_STEPS * HUD_STEP_PCT;
+    }
+
+    /* The size as a slider position, 0 to HUD_SIZE_STEPS (the widest); a
+     * size outside them sits at the nearer end, Standard at the step at or
+     * below its width (the render's hud_standard_pct: 85 % on iDrive 8, else
+     * ~57 %). Null while the render has not said. */
     hudSizeStep() {
         const w = this.hudWidth();
         if (w == null) {
             return null;
         }
         const rs = this.renderStatus, standard = rs && typeof rs.hud_standard_pct === 'number' ? rs.hud_standard_pct : HUD_STANDARD_PCT;
-        const pct = Math.max(HUD_MIN_PCT, Math.min(HUD_MAX_PCT, w || standard));
-        return Math.floor((pct - HUD_MIN_PCT) / HUD_STEP_PCT);
+        return Math.max(0, Math.min(HUD_SIZE_STEPS, Math.floor(((w || standard) - this._hudMinPct()) / HUD_STEP_PCT)));
     }
 
     /* The HUD map at a slider position: the render at once, patchd saves it. */
@@ -821,7 +816,7 @@ class WazeClusterControl extends EventEmitter {
         if (!Number.isInteger(step) || step < 0 || step > HUD_SIZE_STEPS || !this.canChangeHudSize() || step === this.hudSizeStep()) {
             return;
         }
-        const pct = HUD_MIN_PCT + step * HUD_STEP_PCT;
+        const pct = this._hudMinPct() + step * HUD_STEP_PCT;
         this._askedHud = pct;
         clearTimeout(this._askedHudTimer);
         this._askedHudTimer = setTimeout(() => {
@@ -968,11 +963,17 @@ class WazeClusterControl extends EventEmitter {
     moveHud(dir) {
         const d = MOVES[dir];
         const at = this.hudOffset();
-        if (!d || !at || !this.canChangeHudSize()) {
+        if (!d || !at || !this.canMoveHud(dir)) {
             return;
         }
         const clamp = (v) => Math.max(-HUD_MOVE_MAX, Math.min(HUD_MOVE_MAX, v));
         this._setHudPos(clamp(at[0] + d[0] * HUD_MOVE_PX), clamp(at[1] + d[1] * HUD_MOVE_PX));
+    }
+    /* Whether the map has room to move that way: none where it is as wide or
+     * high as the HUD, but for a pixel of rounding. */
+    canMoveHud(dir) {
+        const s = this.renderStatus;
+        return this.canChangeHudSize() && !(s && s[dir === 'left' || dir === 'right' ? 'hud_room_x' : 'hud_room_y'] <= 1);
     }
     canCentreHud() {
         const at = this.hudOffset();
@@ -1401,11 +1402,6 @@ class WazeClusterControl extends EventEmitter {
         return this.connectedPatch() && ps && ps.aa ? ps.aa : null;
     }
 
-    _aaIdle() {
-        const aa = this.aa();
-        return !!aa && !this.busy() && !aa.pending;
-    }
-
     /* Nothing runs: a change may start, also while another one waits for
      * the next head-unit start (patchd then plans or turns off again, and
      * that start applies the last one). */
@@ -1426,15 +1422,10 @@ class WazeClusterControl extends EventEmitter {
         return !!aa && aa.changeAt > Date.now();
     }
 
-    _aaBlocked() {
-        const aa = this.aa();
-        return !!aa && !!aa.conflict;
-    }
-
     /* Patch: also over a Remove patch that waits for the next start. */
     canEnableAa() {
         const aa = this.aa();
-        return this._aaFree() && (!this._aaBlocked() || retryable(aa.conflict)) && aa.pending !== 'apply' && ['original', 'unknown', 'error'].includes(aa.state);
+        return this._aaFree() && (!aa.conflict || retryable(aa.conflict)) && aa.pending !== 'apply' && ['original', 'unknown', 'error'].includes(aa.state);
     }
 
     canDisableAa() {
@@ -1442,7 +1433,7 @@ class WazeClusterControl extends EventEmitter {
         if (!aa || this.busy()) {
             return false;
         }
-        return aa.removable !== undefined ? aa.removable : this._aaIdle() && ['patched', 'unknown', 'error'].includes(aa.state);
+        return aa.removable !== undefined ? aa.removable : !aa.pending && ['patched', 'unknown', 'error'].includes(aa.state);
     }
 
     /* patchd's densities, [lowest, highest, step]; null without them. */
@@ -1578,7 +1569,7 @@ class WazeClusterControl extends EventEmitter {
         }
         /* A conflict patchd refuses changes for is named also while patched,
          * since it greys Zoom and the turn card. */
-        if (aa.state === 'absent' || (aa.conflict && (aa.state !== 'patched' || this._aaBlocked()))) {
+        if (aa.state === 'absent' || aa.conflict) {
             return conflictText(aa.conflict || 'no Android Auto', 'Android Auto');
         }
         return aa.state === 'patched' ? t('Patched') : aa.state === 'original' ? (aa.removed === 'user' ? t('Removed') : t('Not patched')) : t('Partly patched');
@@ -1668,7 +1659,8 @@ class WazeClusterControl extends EventEmitter {
     }
 
     restartRequested() {
-        return this._restartRequested;
+        const r = this.patchStatus && this.patchStatus.restart;
+        return this._restartRequested || !!(r && r.state === 'restarting');
     }
 
     /* Minutes until the restart limit takes a request again, or 0. */
@@ -1687,7 +1679,7 @@ class WazeClusterControl extends EventEmitter {
      * when there is nothing to say. */
     restartText() {
         const r = (this.patchStatus && this.patchStatus.restart) || {};
-        if (this._restartRequested || r.state === 'restarting') {
+        if (this.restartRequested()) {
             return t('Restart: {0}', t('In progress'));
         }
         const wait = this._restartWaitMin();
@@ -1709,7 +1701,7 @@ class WazeClusterControl extends EventEmitter {
 
     /* ---- capture ---- */
     canCapture() {
-        return this.connectedPatch() && !this._restartRequested && this.captureState.state !== 'closing';
+        return this.connectedPatch() && !this.restartRequested() && this.captureState.state !== 'closing';
     }
 
     capturing() {
@@ -1806,6 +1798,7 @@ class WazeClusterControl extends EventEmitter {
 
     /* No status from patchd: no patch known in effect, no turn card asked for. */
     _forget() {
+        this._restartRequested = false;
         this.ownSettings = null;    /* unknown */
         this._inFlight = 0;         /* map settings sent and not yet answered */
         this.patchStatus = null;     /* the patch daemon's last status while connected */
@@ -1978,9 +1971,7 @@ class WazeClusterControl extends EventEmitter {
             }
             this.emit('change');
         } else if (msg.ev === 'reboot-reply') {
-            /* A refused or failed request clears the asked flag; the status
-             * that follows says why. A taken one leaves it set until the unit
-             * restarts. */
+            /* A failed request's reason comes in the status that follows. */
             if (!msg.ok) {
                 this._restartRequested = false;
             }
@@ -2000,6 +1991,6 @@ class WazeClusterControl extends EventEmitter {
 
 module.exports = {
     WazeClusterControl, LineSocket,
-    RENDER_PATH, PATCH_PATH, PENDING_PATH, AA_PENDING_PATH, BOOT_ID_PATH,
+    RENDER_PATH, PATCH_PATH, PENDING_PATH,
     SIZE, RESTART_FAILED, SHOWN_ON, SHOWN_ON_ID8, HUD_SIZE_STEPS, MAP_COLOURS, TURN_CARD_MODES, renderCommands
 };

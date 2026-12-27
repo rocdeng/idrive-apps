@@ -151,6 +151,28 @@ CarLife 分区新增「全屏地图大小」按钮，在 91%、85%、80% 之间�
 新增原生导航数据桥接、掉头方向识别、限速单位识别、路口距离进度条，以及简洁 HUD 的独立尺寸和位置设置。
 
 ## 上游版本历史
+## 0.11.5
+
+Keep the map destination in sync with quick selections. Refresh driver settings and restart status when you return to the page.
+
+## 0.11.4
+
+Maintenance update for the map controls. Your driver profiles and map settings stay as you set them.
+
+## 0.11.3
+
+On iDrive 8, the two checkboxes that do not work there are gone: **Hide
+BMW's turn box** and **Keep HUD map over BMW's pop-ups**. The move buttons
+are greyed when the HUD map has no room to move that way.
+
+## 0.11.2
+
+On iDrive 8, the page is in the head unit's display language.
+
+## 0.11.1
+
+On iDrive 8, the HUD map can be made bigger: **Size** goes from 45% to 100%.
+Update both parts of Maps on cluster to use it.
 
 ## 0.11.0
 

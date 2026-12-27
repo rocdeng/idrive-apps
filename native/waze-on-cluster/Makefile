@@ -63,7 +63,7 @@ WOC_SRC = src/main.cpp src/refused.cpp src/video_producer.cpp src/carlife_sample
           src/route_box.cpp src/guidance_hook.cpp src/guidance_link.cpp \
           src/keys.cpp src/map_state.cpp src/opt_in.cpp \
           src/udp_source.cpp src/avb_source.cpp src/framing_probe.cpp src/rtp_h264.cpp src/sps_info.cpp \
-          src/decoder_msdk.cpp src/nal_reader.cpp src/stream_health.cpp src/keyframe_ask.cpp src/layout_state.cpp \
+          src/decoder_msdk.cpp src/nal_reader.cpp src/stream_health.cpp src/keyframe_ask.cpp src/layout_state.cpp src/picture_share.cpp \
           $(KIT)/map_geometry.cpp $(KIT)/yuv_atlas.cpp \
           $(KIT)/block_pack.cpp
 CR_SRC  = $(CR)/client/client.cpp $(CR)/client/protocol.cpp
@@ -82,9 +82,9 @@ CPP_TESTS = $(BUILD)/host/nal_reader_test $(BUILD)/host/rtp_h264_test $(BUILD)/h
 		$(BUILD)/host/decoder_test \
 		$(BUILD)/host/map_state_test $(BUILD)/host/opt_in_test $(BUILD)/host/atlas_scale_test $(BUILD)/host/sps_info_test \
 		$(BUILD)/host/picture_pace_test $(BUILD)/host/aa_relays_test $(BUILD)/host/carlife_coverfix_test $(BUILD)/host/carlife_sampler_test $(BUILD)/host/keys_test
-# The control socket (accept4) and the producer (pipe2) are Linux's: built and run on Linux only
+# The control socket and the shared pictures (accept4) and the producer (pipe2) are Linux's: built and run on Linux only
 # (make test-x86).
-LINUX_TESTS = $(if $(filter Linux,$(shell uname -s)),$(BUILD)/host/refused_test $(BUILD)/host/video_producer_test)
+LINUX_TESTS = $(if $(filter Linux,$(shell uname -s)),$(BUILD)/host/refused_test $(BUILD)/host/video_producer_test $(BUILD)/host/picture_share_test)
 CPP_TESTS += $(LINUX_TESTS)
 
 all: test
@@ -106,7 +106,7 @@ test test-history:
 CACHE_BINARIES = $(if $(filter-out cargo ../cluster-render,$(CARGO) $(CR)),,$(CPP_TESTS))
 test-fast:
 	$(MAKE) -j$(JOBS) $(SYNC) daemons-host test-bin
-	HOST_TEST_BINARIES="$(CACHE_BINARIES)" HOST_TEST_TOOLS="$(CXX) $(CXXFLAGS)" $(NODE) patch/test/history.js fast $(DAEMON_BIN) $(MAKE) -j$(RUN_JOBS) $(SYNC) -o daemons-host $(COMBINED) test-daemon $(OTHER_RUNS)
+	HOST_TEST_BINARIES="$(CACHE_BINARIES)" HOST_LINUX_TESTS="$(LINUX_TESTS)" HOST_TEST_TOOLS="$(CXX) $(CXXFLAGS)" $(NODE) patch/test/history.js fast $(DAEMON_BIN) $(MAKE) -j$(RUN_JOBS) $(SYNC) -o daemons-host $(COMBINED) test-daemon $(OTHER_RUNS)
 
 test-rollback:
 	$(NODE) patch/test/history.js $(HISTORY) - $(MAKE) -j$(RUN_JOBS) $(SYNC) $(ROLLBACK_RUNS)
@@ -125,7 +125,7 @@ SLOW_TESTS = patchd_activate.coding patch aapd.socket aapd.hooks patchd_patch pa
 	journal_keep patchd_activate.install recovery_boot aapd_locate rollback_conf
 QUICK_TESTS = journal_keep_native recovery_watcher locate undo patchd_profile_write inmem logs patchd_hud mutation conf patchd_view \
 	patchd_problem recovery_lock coding patchd_reboot permissions patchd_wifi patchd_layouts head_unit cinemo_aa_layouts_locate \
-	cinemo_view_locate logs_fw cinemo_layouts_locate units layouts wifi_band file_mode recmgr_list carlife_coverfix projection x86_flow
+	cinemo_view_locate logs_fw map_pictures cinemo_layouts_locate units layouts wifi_band file_mode recmgr_list carlife_coverfix projection x86_flow
 ROLLBACK_RUNS = $(addprefix node-rollback.,$(ROLLBACK_PART_IDS))
 NODE_RUNS = $(filter node-%,$(COMBINED))
 # Keep the long native checks off the tail of the combined suite.
@@ -187,14 +187,11 @@ CPP_RUNS = $(patsubst $(BUILD)/host/%_test,run-%,$(filter-out $(LINUX_TESTS),$(C
 test-cpp: $(CPP_TESTS)
 	$(MAKE) -j$(RUN_JOBS) $(SYNC) $(CPP_RUNS)
 
-run-rtp_h264: $(BUILD)/host/rtp_h264_test
-	$(BUILD)/host/rtp_h264_test test/data/stream15_start.rtp
-
 run-%: $(BUILD)/host/%_test
 	$(BUILD)/host/$*_test
 
 run-linux: $(LINUX_TESTS)
-	$(if $(LINUX_TESTS),$(foreach t,$(LINUX_TESTS),$(t) &&) true,@echo 'refused_test, video_producer_test: Linux only (make test-x86)')
+	$(if $(LINUX_TESTS),$(foreach t,$(LINUX_TESTS),$(t) &&) true,@echo 'refused_test, video_producer_test, picture_share_test: Linux only (make test-x86)')
 
 run-kit:
 	$(MAKE) $(KIT_MAKE) woc-kit-runs
@@ -283,6 +280,7 @@ $(eval $(call host_test,rtp_h264,test/rtp_h264_test.cpp src/rtp_h264.cpp src/nal
 $(eval $(call host_test,udp_probe,test/udp_probe_test.cpp src/framing_probe.cpp))
 $(eval $(call host_test,stream_health,test/stream_health_test.cpp src/stream_health.cpp $(CR)/src/log.cpp))
 $(eval $(call host_test,refused,test/refused_test.cpp src/refused.cpp src/control.cpp $(CR)/src/config.cpp $(CR)/src/log.cpp))
+$(eval $(call host_test,picture_share,test/picture_share_test.cpp src/picture_share.cpp $(CR)/src/log.cpp))
 $(eval $(call host_test,guide_setting,test/guide_setting_test.cpp src/guide_setting.cpp $(CR)/src/log.cpp))
 $(eval $(call host_test,turn_card,test/turn_card_test.cpp $(CARD_SRC) src/turn_card_setting.cpp $(CR)/src/log.cpp))
 $(eval $(call host_test,guidance_hook,test/guidance_hook_test.cpp src/guidance_hook.cpp src/route_box.cpp))
@@ -365,20 +363,20 @@ $(BUILD)/preload/ifstream: preload/test/ifstream.cpp Makefile
 	@mkdir -p $(@D)
 	g++ -O2 -fPIE -pie -Wl,--build-id -o $@ $<
 
-$(BUILD)/preload/libcinemo.so: preload/test/cinemo.c Makefile
+$(BUILD)/preload/libcinemo.so: preload/test/cinemo.c preload/test/rtti.h preload/test/iap_structs.h Makefile
 	@mkdir -p $(@D)
 	gcc -std=gnu99 -O2 -fPIC -shared -o $@ $< -lstdc++
 
-$(BUILD)/preload/guide: preload/test/guide.c $(BUILD)/preload/libcinemo.so Makefile
+$(BUILD)/preload/guide: preload/test/guide.c preload/test/rtti.h preload/test/iap_structs.h $(BUILD)/preload/libcinemo.so Makefile
 	@mkdir -p $(@D)
 	gcc -std=gnu99 -O2 -Wall -Werror -fPIE -pie -Wl,--build-id -o $@ $< -ldl  \
 		-L$(BUILD)/preload -lcinemo -lstdc++ -Wl,-rpath,'$$ORIGIN'
 
-$(BUILD)/preload/libkfcinemo.so: preload/test/kf_cinemo.c Makefile
+$(BUILD)/preload/libkfcinemo.so: preload/test/kf_cinemo.c preload/test/rtti.h Makefile
 	@mkdir -p $(@D)
 	gcc -std=gnu99 -O2 -fPIC -shared -o $@ $< -lstdc++
 
-$(BUILD)/preload/bare/libkfcinemo.so: preload/test/kf_cinemo.c Makefile
+$(BUILD)/preload/bare/libkfcinemo.so: preload/test/kf_cinemo.c preload/test/rtti.h Makefile
 	@mkdir -p $(@D)
 	gcc -std=gnu99 -O2 -fPIC -shared -DKF_BARE -o $@ $< -lstdc++
 
@@ -386,25 +384,25 @@ $(BUILD)/preload/libkfloop.so: preload/test/kf_loop.c Makefile
 	@mkdir -p $(@D)
 	gcc -std=gnu99 -O2 -fPIC -shared -o $@ $<
 
-$(BUILD)/preload/keyframe: preload/test/keyframe.c $(BUILD)/preload/libkfcinemo.so $(BUILD)/preload/libkfloop.so Makefile
+$(BUILD)/preload/keyframe: preload/test/keyframe.c preload/test/steps.h $(BUILD)/preload/libkfcinemo.so $(BUILD)/preload/libkfloop.so Makefile
 	@mkdir -p $(@D)
 	gcc -std=gnu99 -O2 -Wall -Werror -fPIE -pie -Wl,--build-id -o $@ $< -ldl -lpthread  \
 		-L$(BUILD)/preload -lkfcinemo -lkfloop -lstdc++ -Wl,-rpath,'$$ORIGIN'
 
-$(BUILD)/preload/liblaycinemo.so: preload/test/lay_cinemo.c Makefile
+$(BUILD)/preload/liblaycinemo.so: preload/test/lay_cinemo.c preload/test/rtti.h Makefile
 	@mkdir -p $(@D)
 	gcc -std=gnu99 -O2 -Wall -Werror -fPIC -shared -Wl,--build-id -o $@ $< -lpthread -lstdc++
 
-$(BUILD)/preload/layouts: preload/test/layouts.c $(BUILD)/preload/liblaycinemo.so $(BUILD)/preload/libkfloop.so Makefile
+$(BUILD)/preload/layouts: preload/test/layouts.c preload/test/steps.h $(BUILD)/preload/liblaycinemo.so $(BUILD)/preload/libkfloop.so Makefile
 	@mkdir -p $(@D)
 	gcc -std=gnu99 -O2 -Wall -Werror -fPIE -pie -Wl,--build-id -o $@ $<  \
 		-L$(BUILD)/preload -llaycinemo -lkfloop -lstdc++ -lpthread -Wl,-rpath,'$$ORIGIN'
 
-$(BUILD)/preload/libaalcinemo.so: preload/test/aal_cinemo.c Makefile
+$(BUILD)/preload/libaalcinemo.so: preload/test/aal_cinemo.c preload/test/rtti.h Makefile
 	@mkdir -p $(@D)
 	gcc -std=gnu99 -O2 -Wall -Werror -fPIC -shared -Wl,--build-id -o $@ $< -lpthread -lstdc++
 
-$(BUILD)/preload/aal: preload/test/aal.c $(BUILD)/preload/libaalcinemo.so $(BUILD)/preload/libkfloop.so Makefile
+$(BUILD)/preload/aal: preload/test/aal.c preload/test/rtti.h preload/test/steps.h $(BUILD)/preload/libaalcinemo.so $(BUILD)/preload/libkfloop.so Makefile
 	@mkdir -p $(@D)
 	gcc -std=gnu99 -O2 -Wall -Werror -fPIE -pie -Wl,--build-id -o $@ $<  \
 		-L$(BUILD)/preload -laalcinemo -lkfloop -lstdc++ -Wl,-rpath,'$$ORIGIN'
@@ -418,7 +416,7 @@ $(BUILD)/preload/someip: preload/test/someip.cpp $(BUILD)/preload/libvsomeip-sta
 	g++ -std=c++14 -O2 -Wall -Werror -fPIE -pie -Wl,--build-id -isystem $(CR)/dcsm/third_party/vsomeip/interface -o $@  $< \
 		-L$(BUILD)/preload -lvsomeip-standin -Wl,-rpath,'$$ORIGIN'
 
-$(BUILD)/preload/libcinemocp.so: preload/test/cinemo_cp.c Makefile
+$(BUILD)/preload/libcinemocp.so: preload/test/cinemo_cp.c preload/test/rtti.h Makefile
 	@mkdir -p $(@D)
 	gcc -std=gnu99 -O2 -Wall -Wextra -Werror -fno-optimize-sibling-calls -fPIC -shared -Wl,--build-id -o $@ $< -lpthread -ldl -lstdc++
 
@@ -444,24 +442,9 @@ $(BUILD)/preload/libwocpatch.so: preload/wocpatch.c
 # Link-only stubs exporting the unit libraries' symbols. Each carries the real
 # SONAME, so the binary records the right DT_NEEDED.
 $(T)/stub/libmfxhw64.so: abi/libmfx.symbols
-	mkdir -p $(@D)
-	$(PYTHON) $(CR)/tools/ramses_abi.py stub-source $< > $(@D)/mfx_stub.c
-	gcc -shared -Wl,-soname,libmfxhw64.so -o $@ $(@D)/mfx_stub.c
-
 $(T)/stub/libva.so.1: abi/libva.symbols
-	mkdir -p $(@D)
-	$(PYTHON) $(CR)/tools/ramses_abi.py stub-source $< > $(@D)/va_stub.c
-	gcc -shared -Wl,-soname,libva.so.1 -o $@ $(@D)/va_stub.c
-
 $(T)/stub/libva-drm.so.1: abi/libva-drm.symbols
-	mkdir -p $(@D)
-	$(PYTHON) $(CR)/tools/ramses_abi.py stub-source $< > $(@D)/va_drm_stub.c
-	gcc -shared -Wl,-soname,libva-drm.so.1 -o $@ $(@D)/va_drm_stub.c
-
 $(T)/stub/libias-media_transport-avb_ufipc_bridge.so.1: abi/libias_avb.symbols
-	mkdir -p $(@D)
-	$(PYTHON) $(CR)/tools/ramses_abi.py stub-source $< > $(@D)/ias_avb_stub.c
-	gcc -shared -Wl,-soname,libias-media_transport-avb_ufipc_bridge.so.1 -o $@ $(@D)/ias_avb_stub.c
 
 $(T)/stub/libvsomeip3.so.3: $(CR)/dcsm/abi/libvsomeip3.so.3.symbols
 	mkdir -p $(@D)
@@ -470,6 +453,11 @@ $(T)/stub/libvsomeip3.so.3: $(CR)/dcsm/abi/libvsomeip3.so.3.symbols
 
 STUBS = $(T)/stub/libmfxhw64.so $(T)/stub/libva.so.1 $(T)/stub/libva-drm.so.1 \
         $(T)/stub/libias-media_transport-avb_ufipc_bridge.so.1
+
+$(STUBS):
+	mkdir -p $(@D)
+	$(PYTHON) $(CR)/tools/ramses_abi.py stub-source $< > $@.c
+	gcc -shared -Wl,-soname,$(@F) -o $@ $@.c
 
 # Each source compiles once, in parallel, with its header dependencies.
 WOC_FLAGS = $(filter-out -g -O2,$(CXXFLAGS)) -g0 -O3 -msse4.2 -mpopcnt -mtune=intel -fvisibility=hidden -ffunction-sections -fdata-sections -flto $(CPPFLAGS) \

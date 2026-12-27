@@ -1377,18 +1377,11 @@ bool Compositor::remove_asset(uint64_t owner, uint32_t id, std::string *err)
     }
     auto fo = fonts_.find(id);
     if (fo != fonts_.end() && fo->second.owner == owner) {
-        bool used = false;
-        auto uses = [&](const std::map<uint32_t, Entry> &m) {
-            for (const auto &kv : m)
-                used = used || kv.second.font == id;
-        };
-        uses(layers_);
-        for (const auto &ck : canvases_)
-            uses(ck.second.layers);
-        if (used) {
-            *err = "font in use";
-            return false;
-        }
+        for (const auto &kv : layers_)
+            if (kv.second.font == id) {
+                *err = "font in use";
+                return false;
+            }
         fonts_.erase(fo);
         return true;
     }
@@ -1862,13 +1855,15 @@ void Compositor::host_restack(int target, const LayerHost &lh)
     bool moved = false;
     for (StackItem &it : items) {
         const Entry &e = layers_.at(it.id);
-        if (e.owner == lh.owner || e.layer->layer_kind() != LayerKind::Video ||
+        const LayerKind kind = e.layer->layer_kind();
+        const bool card = kind == LayerKind::Image && lh.host.card.w;   /* the producer's turn card, over its video */
+        if (e.owner == lh.owner || (kind != LayerKind::Video && !card) ||
             e.layer->params.hosted != slots_->targets()[target].name)
             continue;
         it.klass = key.klass;
         it.z = key.z;
         it.seq = key.seq;
-        it.under = over ? -1 : 1;
+        it.under = over ? (card ? -2 : -1) : (card ? 1 : 2);
         moved = true;
     }
     if (moved)
@@ -1947,6 +1942,22 @@ SceneEdits *Compositor::edits(uint64_t owner, uint32_t id)
     return it == scenes_.end() || it->second.owner != owner ? nullptr : &it->second.edits;
 }
 
+/* All of it, at its full width (twice each side: an odd w has no middle pixel). */
+bool HostCard::within(const Rect &r) const
+{
+    const int64_t right = (int64_t)r.x + r.w, low = (int64_t)r.y + r.h;
+    return 2 * (int64_t)x - w >= 2 * (int64_t)r.x && 2 * (int64_t)x + w <= 2 * right && top >= r.y && top < low &&
+           (!bottom || (bottom > r.y && bottom <= low));
+}
+
+std::string HostCard::text() const
+{
+    if (!w)
+        return std::string();
+    return ", turn card " + std::to_string(w) + " wide at " + std::to_string(x) + ", top " + std::to_string(top) +
+           (bottom ? ", bottom " + std::to_string(bottom) : "");
+}
+
 std::string Compositor::scene_text(uint32_t id) const
 {
     auto it = scenes_.find(id);
@@ -1968,6 +1979,7 @@ std::string Compositor::scene_text(uint32_t id) const
         text += b;
         if (!h.layout.empty())
             text += ", layout " + h.layout;
+        text += h.card.text();
         if (h.edge.on()) {
             std::snprintf(b, sizeof b, ", its edge %u up and %u down (fade %u, dim %u, blur %u)%s", h.edge.top,
                           h.edge.bottom, h.edge.fade, h.edge.dim, h.edge.blur,
@@ -2092,6 +2104,7 @@ void Compositor::remove(uint64_t owner, uint32_t id)
     if (t.graph)
         t.dirty = true;
     drop_effects(it->second);
+    t.retired.add(it->second.layer->write_stats());
     layers_.erase(it);
     if (video)
         reconcile();
@@ -2240,10 +2253,9 @@ bool Compositor::uses(uint64_t owner, int target) const
     for (const auto &kv : layer_hosts_)
         if (kv.first.second == owner && (kv.first.first == target || kv.second.into == target))
             return true;
-    if (target >= 0 && (size_t)target < targets_.size())
-        for (const auto &kv : targets_[target].cuts)
-            if (kv.first.first == owner)
-                return true;
+    for (const auto &kv : targets_[target].cuts)
+        if (kv.first.first == owner)
+            return true;
     return false;
 }
 
@@ -3507,41 +3519,16 @@ LayerState Compositor::state(uint32_t id, std::string *reason) const
         *reason = e.error.empty() ? l.refusal() : e.error;
         return LayerState::Error;
     }
-    if (in) {
-        /* In a canvas: shown once drawn in it, whether or not a layer on
-         * screen samples the canvas. */
-        if (const uint32_t refused = asset_refused(e)) {
-            *reason = refused_reason(refused);
-            return LayerState::Error;
-        }
-        if (!in->canvas->refused().empty()) {
-            *reason = "canvas " + std::to_string(in->canvas->id()) + ": " + in->canvas->refused();
-            return LayerState::Error;
-        }
-        if (!l.params.visible)
-            return LayerState::Hidden;
-        if (!l.ready(now_ms_) || !assets_have(e))
-            return LayerState::Stalled;
-        if (e.fx_wait && shaders_turn(l.target())) {
-            *reason = kShaderWaitReason;
-            return LayerState::Waiting;
-        }
-        if (e.drawn)
-            return LayerState::Shown;
-        if (in->canvas->attached() && !assets_clean(e)) {
-            *reason = "an asset it samples is not written yet";
-            return LayerState::Waiting;
-        }
-        const TargetStatus &ts = slots_->status(l.target());
-        *reason = std::string("target ") + target_state_name(ts.state) + (ts.reason.empty() ? "" : ": " + ts.reason);
-        return LayerState::Waiting;
-    }
-    if (e.composited && !targets_[l.target()].composite_error.empty()) {
+    if (!in && e.composited && !targets_[l.target()].composite_error.empty()) {
         *reason = targets_[l.target()].composite_error;
         return LayerState::Error;
     }
     if (const uint32_t refused = asset_refused(e)) {
         *reason = refused_reason(refused);
+        return LayerState::Error;
+    }
+    if (in && !in->canvas->refused().empty()) {
+        *reason = "canvas " + std::to_string(in->canvas->id()) + ": " + in->canvas->refused();
         return LayerState::Error;
     }
     if (!l.params.visible)
@@ -3550,6 +3537,18 @@ LayerState Compositor::state(uint32_t id, std::string *reason) const
         return LayerState::Stalled;
     if (e.fx_wait && shaders_turn(l.target())) {
         *reason = kShaderWaitReason;
+        return LayerState::Waiting;
+    }
+    if (in) {
+        /* A canvas may have drawn its layers without anything sampling it. */
+        if (e.drawn)
+            return LayerState::Shown;
+        if (in->canvas->attached() && !assets_clean(e)) {
+            *reason = "an asset it samples is not written yet";
+            return LayerState::Waiting;
+        }
+        const TargetStatus &ts = slots_->status(l.target());
+        *reason = std::string("target ") + target_state_name(ts.state) + (ts.reason.empty() ? "" : ": " + ts.reason);
         return LayerState::Waiting;
     }
     if (layers_wait(l.target())) {
@@ -3588,25 +3587,15 @@ std::vector<const Layer *> Compositor::layers() const
 
 WriteStats Compositor::write_stats(int target) const
 {
-    WriteStats sum;
-    for (const auto &kv : layers_) {
-        if (kv.second.layer->target() != target)
-            continue;
-        const WriteStats w = kv.second.layer->write_stats();
-        sum.frames += w.frames;
-        sum.age_ms += w.age_ms;
-        sum.bytes += w.bytes;
-        sum.failed += w.failed;
-        sum.holds += w.holds;
-    }
-    if (target >= 0 && target < (int)targets_.size() && targets_[target].composite) {
-        const WriteStats w = targets_[target].composite->write_stats();
-        sum.frames += w.frames;
-        sum.age_ms += w.age_ms;
-        sum.bytes += w.bytes;
-        sum.failed += w.failed;
-        sum.holds += w.holds;
-    }
+    if (target < 0 || target >= (int)targets_.size())
+        return {};
+    const Target &t = targets_[target];
+    WriteStats sum = t.retired;
+    for (const auto &kv : layers_)
+        if (kv.second.layer->target() == target)
+            sum.add(kv.second.layer->write_stats());
+    if (t.composite)
+        sum.add(t.composite->write_stats());
     return sum;
 }
 
@@ -3653,6 +3642,7 @@ bool Compositor::publish(const TargetSpec &spec, std::string *err)
         /* The layers over the file, in its scene; without that graph they
          * wait, the file shown all the same, and it hosts nothing. */
         host_serial_++;
+        s.layers_error.clear();
         t.graph = t.file->layers(s.layers.order_set ? &s.layers.order : nullptr, err);
         t.over = t.graph && s.layers.over_set && t.graph->band(s.layers.over);
         if (!t.graph) {
@@ -4098,11 +4088,6 @@ void Compositor::reconcile()
     }
 }
 
-static bool planned(const std::vector<uint32_t> &composited, uint32_t id)
-{
-    return std::find(composited.begin(), composited.end(), id) != composited.end();
-}
-
 static bool inside(const Rect &in, const Rect &out)
 {
     return in.x >= out.x && in.y >= out.y && (int64_t)in.x + in.w <= (int64_t)out.x + out.w &&
@@ -4166,6 +4151,7 @@ void Compositor::reconcile_drop(int ti, VideoPlan &pl)
         for (auto &kv : layers_)
             if (kv.second.layer->target() == ti)
                 kv.second.composited = false;
+        t.retired.add(c->write_stats());
         t.composite.reset();
         t.composite_bytes = 0;
         t.composite_error.clear();
@@ -4177,7 +4163,7 @@ void Compositor::reconcile_drop(int ti, VideoPlan &pl)
         if (e.layer->target() != ti || e.layer->layer_kind() != LayerKind::Video)
             continue;
         VideoLayer *v = static_cast<VideoLayer *>(e.layer.get());
-        if (planned(pl.composited, kv.first)) {
+        if (listed(pl.composited, kv.first)) {
             if (!v->source()) {
                 if (v->attached()) {
                     v->detach(true);
@@ -4216,7 +4202,7 @@ void Compositor::reconcile_make(int ti, const VideoPlan &pl)
     std::vector<uint32_t> waiting;
     for (auto &kv : layers_) {
         Entry &e = kv.second;
-        if (e.layer->target() != ti || e.layer->layer_kind() != LayerKind::Video || planned(pl.composited, kv.first))
+        if (e.layer->target() != ti || e.layer->layer_kind() != LayerKind::Video || listed(pl.composited, kv.first))
             continue;
         VideoLayer *v = static_cast<VideoLayer *>(e.layer.get());
         const bool moved = v->source() || !e.placed;
@@ -4234,7 +4220,7 @@ void Compositor::reconcile_make(int ti, const VideoPlan &pl)
         }
     }
     for (auto &kv : layers_)
-        if (kv.second.layer->target() == ti && !planned(waiting, kv.first))
+        if (kv.second.layer->target() == ti && !listed(waiting, kv.first))
             kv.second.placed = true;
     if (pl.composited.empty())
         return;

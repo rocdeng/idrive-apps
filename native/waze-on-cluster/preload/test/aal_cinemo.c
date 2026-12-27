@@ -27,7 +27,8 @@
  *                                           OnVideoUiConfigChange(1, ...)
  *
  * every other slot returning -1. test_aal_ready() and test_aal_end() play
- * the phone setting up the cluster display (OnVideoReady(1)) and the
+ * the phone setting up the cluster display (OnVideoReady(1)) and starting
+ * the stream it took ($WOC_TEST_CONFIG: OnVideoConfig(1, <n>)), and the
  * session ending (OnEndSession), each on a thread of its own, holding the
  * display's lock as Cinemo does while it calls a listener. The registered
  * config (test_aal_registered) is the session's start. WOC_TEST_AAL picks a
@@ -67,8 +68,8 @@ static const struct ti_vmi2 d_ti = { TI_VMI, "24CinemoAndroidAutoDisplay", 1, 2,
 static void *aa_vt[2 + AA_SLOTS + 1], *d_vt[2 + D_SLOTS + 1];
 static void *core, *audio, *video;
 static pthread_mutex_t lk = PTHREAD_MUTEX_INITIALIZER;   /* the display's lock, held while a listener runs */
-static pthread_t holder;
-static int held, ready, inside, releases;
+static __thread int in_listener;
+static int ready, inside, releases;
 static struct cins pm, pc, ps;   /* the phone's config */
 static char log_[8192];
 static size_t log_n;
@@ -92,10 +93,8 @@ __attribute__((noinline, noclone)) static void note(const char *text) { logged =
 
 static long slot_n(void) { return -1; }
 
-static void take(void) { pthread_mutex_lock(&lk); holder = pthread_self(); held = 1; }
-static void give(void) { held = 0; pthread_mutex_unlock(&lk); }
-/* Whether the caller is inside a listener call (it holds the lock). */
-static int in_listener(void) { return held && pthread_equal(holder, pthread_self()); }
+static void take(void) { pthread_mutex_lock(&lk); in_listener = 1; }
+static void give(void) { in_listener = 0; pthread_mutex_unlock(&lk); }
 
 static int cb_set(void *self, void *a, void *c, void *v) {
     (void)self;
@@ -122,7 +121,7 @@ static void *answer(void *arg) {
 static int set_part(void *self, const struct cins *i, struct cins *into, const char *name) {
     (void)self;
     note(name);
-    if (in_listener()) { __atomic_fetch_add(&inside, 1, __ATOMIC_ACQ_REL); return 0xd; }
+    if (in_listener) { __atomic_fetch_add(&inside, 1, __ATOMIC_ACQ_REL); return 0xd; }
     const char *kind = getenv("WOC_TEST_AAL");
     pthread_mutex_lock(&lk);
     int r = ready && !(kind && strcmp(kind, "busy") == 0) ? 0 : 0xd;
@@ -177,7 +176,11 @@ static void *do_ready(void *arg) {
     (void)arg;
     take();
     ready = 1;
-    if (video) ((int (*)(void *, uint32_t))(*(void ***)video)[4])(video, 1);
+    const char *config = getenv("WOC_TEST_CONFIG");
+    if (video) {
+        ((int (*)(void *, uint32_t))(*(void ***)video)[4])(video, 1);
+        ((int (*)(void *, uint32_t, uint32_t))(*(void ***)video)[2])(video, 1, config ? (uint32_t)atoi(config) : 0);
+    }
     give();
     return NULL;
 }
@@ -203,11 +206,9 @@ EXPORT void test_aal_ready(void) { run(do_ready); }
 /* The phone's own change: its margins and insets m, c, then its answer. */
 EXPORT void test_aal_phone(const uint32_t m[4], const uint32_t c[4]) {
     pthread_mutex_lock(&lk);
-    pm = (struct cins){ 1, m[0], 1, m[1], 1, m[2], 1, m[3] };
-    pc = ps = (struct cins){ 1, c[0], 1, c[1], 1, c[2], 1, c[3] };
+    test_aal_registered(m, c);
     pthread_mutex_unlock(&lk);
-    pthread_t t;
-    if (pthread_create(&t, NULL, answer, NULL) == 0) pthread_join(t, NULL);
+    run(answer);
 }
 EXPORT void test_aal_end(void) { run(do_end); }
 EXPORT const char *test_aal_log(int *in, int *rel) {

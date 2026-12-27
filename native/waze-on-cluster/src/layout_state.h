@@ -8,7 +8,8 @@
  * time, the session's active one; libwocpatch.so in carplay declares the
  * areas, switches the active one when asked, and tells this render the
  * moment the phone switched. Android Auto: the stream is one 1920x1080
- * picture (aapd's plan with an aa-layouts line) and each area a set of
+ * picture (aapd's plan with an aa-layouts line), or 1280x720 for a phone
+ * that takes no 1920x1080 (on 2.4 GHz Wi-Fi), and each area a set of
  * margins and insets inside it, which libwocpatch.so in aapd sends the
  * phone; its session file names the stream (`stream 1920 1080`).
  * LayoutState, on the main loop, holds:
@@ -20,7 +21,7 @@
  *     areas not declared, a missing or garbled file) there is no layout:
  *     nothing is served or asked for, and the stream is decoded as it
  *     always was. For Android Auto, with its file saying off (aapd's plan
- *     has the aa-layouts line, its hook off or no session yet),
+ *     has the aa-layouts line, its hook off or no session),
  *     aa_fallback_session: woc/map alone, never asked for; without the file
  *     (stock aapd, whose 1920x1080 is BMW's own geometry, or a plan
  *     without the line) no layout;
@@ -180,7 +181,6 @@ public:
      * at its first area, or at the area of a notice taken since it was
      * written (the notice came before the table was read). */
     void set_session(const LayoutSession &s, int64_t written_ms);
-    const LayoutSession &session() const { return session_; }
     bool has_phone_layout() const { return phone_layout_; }
     void set_catalogue(const std::vector<CatalogueLayout> &c);
     void set_desired(const std::string &id);

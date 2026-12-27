@@ -121,9 +121,9 @@ var REDIRECT = [CONF_STOCK, CONF_RUN];
  * arm nothing of it (inmem.js). */
 var RECORD = 3;
 /* The record version of a plan with an aa-layouts line: releases before
- * 0.18.0, whose library refuses the line and with it the plan, arm nothing
- * of it (v 5 is carplay's plan with a cp-layouts line). */
-var RECORD_LAYOUTS = 6;
+ * 0.21.1, whose library refuses the line and with it the plan, arm nothing
+ * of it (v 6 is the line without the 1280x720 stream, 0.18.0 to 0.21.0's). */
+var RECORD_LAYOUTS = 7;
 /* Cinemo's Android Auto library, which the plan's aa-layouts line is
  * located in (PATCH.md "Android Auto's cluster map layouts"), and the files
  * that line names: the catalogue patchd writes, the folder of the select
@@ -579,10 +579,11 @@ function cmdPlan(t, dpi, card, outFile, confOut) {
  * each located in the file on disk (cinemo_aa_layouts_locate.js):
  *   aa-layouts <catalogue> <run folder> <view socket> <build-id> <stream w>
  *              <stream h> <ui x y w h> <safe x y w h> <crop x y w h>
- *              <LIB_FACTS> <AAPD_FACTS>
- * (numbers hex). { line } or { why } when the library is missing or either
- * file is not located: the plan is then made without it, and the copy asks
- * for the 1280x720 stream. */
+ *              <LIB_FACTS> <AAPD_FACTS> <second stream w> <h>
+ * (numbers hex; the second stream is the copy's NARROW codec, which the
+ * phone takes when it does not take the first). { line } or { why } when
+ * the library is missing or either file is not located: the plan is then
+ * made without it, and the copy asks for the 1280x720 stream. */
 function layoutsLine(buf, dpi, card) {
     var L = require('./cinemo_aa_layouts_locate.js'), lib, r, a;
     try { lib = fs.readFileSync(CINEMO_AA); } catch (e) { return { why: CINEMO_AA + ': ' + e.code }; }
@@ -595,7 +596,7 @@ function layoutsLine(buf, dpi, card) {
     if (!a.ok) return { why: 'aapd: ' + a.reason };
     var m = conf.mapLayout(card, dpi), g = [m.stream.w, m.stream.h];
     [m.ui, m.safe, m.crop].forEach(function (q) { g.push(q.x, q.y, q.w, q.h); });
-    var nums = g.concat(L.LIB_FACTS.map(function (k) { return r.facts[k]; }), L.AAPD_FACTS.map(function (k) { return a.facts[k]; }));
+    var nums = g.concat(L.LIB_FACTS.map(function (k) { return r.facts[k]; }), L.AAPD_FACTS.map(function (k) { return a.facts[k]; }), [conf.STREAM.w, conf.STREAM.h]);
     return { line: ['aa-layouts', LAYOUTS_CATALOGUE, LAYOUTS_RUN, VIEW_SOCKET, r.buildId].concat(nums.map(function (n) { return n.toString(16); })).join(' ') };
 }
 
@@ -647,14 +648,7 @@ function foreignIn(t, preUs) {
         if (binOther(bin.cur, orig)) { out.push(null); return; }
         var oc = classify(orig);
         if (oc.bad.length) { out.push(null); return; }
-        var rs = regions(oc.loc).slice().sort(function (a, b) { return a[0] - b[0]; }), pos = 0, diff = false;
-        for (var i = 0; i < rs.length; i++) {
-            var s = Math.min(rs[i][0], orig.length), e = Math.min(rs[i][0] + rs[i][1], orig.length);
-            if (s > pos && !bin.cur.slice(pos, s).equals(orig.slice(pos, s))) { diff = true; break; }
-            if (e > pos) pos = e;
-        }
-        if (!diff && pos < orig.length && !bin.cur.slice(pos).equals(orig.slice(pos))) diff = true;
-        out.push(diff);
+        out.push(!elfReader.onlyRegionsDiffer(bin.cur, orig, regions(oc.loc)));
     })();
     /* aapd.conf: its original, or exactly one of our geometries of it */
     (function () {

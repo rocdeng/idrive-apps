@@ -159,6 +159,7 @@ session hooked guidance hooked" ] && ok "CarPlay: Open and every callback still 
     && echo "$out" | grep -q '^maneuver 8 type 12 road  dist 50 exit -$' && ok "CarPlay: six manoeuvres sent, each as the SDK passed it" || bad "manoeuvres: '$out'"
 echo "$out" | grep -q '^update state 1 dist 300 units 2 road Rua Atual list 3,4,5,6,7,8$' && ok "CarPlay: the update with the current list" || bad "update: '$out'"
 grep -q 'guidance hook cinemo to' "$W/err" && ok "CarPlay: stderr names the hook" || bad "stderr: $(cat "$W/err")"
+! grep -q 'keyframe' "$W/err" && ok "keyframe: silent in a program without CinemoCreateCarPlay" || bad "keyframe in guide: $(cat "$W/err")"
 out=$(grun "$W/pg" cinemo "$GUIDE" twice)
 [ "$(echo "$out" | grep '^open' | sed -n 2p)" = "open 59 update 2 maneuver 12 lane 2" ] && [ "$(echo "$out" | grep -c '^update ')" -eq 2 ] \
     && ok "CarPlay: a second session hooked as well, the vtable copies reused" || bad "second session: '$out'"
@@ -320,16 +321,14 @@ out=$(WOC_KEYFRAME_DIR=$KD LD_PRELOAD=$LIB "$KF" stream main 600 "100:req=keyfra
 out=$(kfrun "$W/pg" stream main 600 "100:req=keyframe 1")
 [ "$out" = "vtable stock forces 1 shows 1 uuid $UUID url $URL showuuid $UUID" ] && [ ! -s "$W/err" ] \
     && ok "keyframe: another program's plan: stock, silent" || bad "keyframe other plan: '$out' $(cat "$W/err")"
-out=$(grun "$W/pg" cinemo "$GUIDE")
-! grep -q 'keyframe' "$W/err" && ok "keyframe: silent in a program without CinemoCreateCarPlay" || bad "keyframe in guide: $(cat "$W/err")"
 
 # The cluster's map colours and view: carplay's hooks against the Cinemo
 # CarPlay stand-in (cinemo_cp.c), only with the plan's cp-view line for the
 # library build loaded.
 VIEW=$D/view CPLIB=$D/libcinemocp.so
 export WOC_TEST_CONF=$W/view.conf WOC_TEST_STATE=$W/view.state
-vplan() {   # vplan <file> [library build-id]: a plan for view with a cp-view line
-    { echo "wocplan 1"; echo "build-id $(readelf -n "$VIEW" | sed -n 's/.*Build ID: *\([0-9a-f]*\).*/\1/p')"
+vplan() {   # vplan <file> [library build-id] [executable]: a plan for view with a cp-view line
+    { echo "wocplan 1"; echo "build-id $(readelf -n "${3:-$VIEW}" | sed -n 's/.*Build ID: *\([0-9a-f]*\).*/\1/p')"
       echo "edit header 0 7f454c46 7f454c46"
       echo "cp-view $W/view.conf $W/view.state ${2:-$(readelf -n "$CPLIB" | sed -n 's/.*Build ID: *\([0-9a-f]*\).*/\1/p')} $("$VIEW" facts)"
       echo "end 1"; } > "$1"
@@ -396,10 +395,7 @@ night 0 -> 0" ] && grep -q '^hooks off libNmeCarPlay is not the build the plan w
 # request's (on with the glib stand-in, view-kf) makes the vtable copy, the
 # cluster view sets its slot in it.
 VIEWKF=$D/view-kf
-{ echo "wocplan 1"; echo "build-id $(readelf -n "$VIEWKF" | sed -n 's/.*Build ID: *\([0-9a-f]*\).*/\1/p')"
-  echo "edit header 0 7f454c46 7f454c46"
-  echo "cp-view $W/view.conf $W/view.state $(readelf -n "$CPLIB" | sed -n 's/.*Build ID: *\([0-9a-f]*\).*/\1/p') $("$VIEW" facts)"
-  echo "end 1"; } > "$W/pvk"
+vplan "$W/pvk" "" "$VIEWKF"
 mkdir -p "$KD"; : > "$W/result"; : > "$W/view.state"
 out=$(WOC_PATCH_PLAN=$W/pvk WOC_PATCH_RESULT=$W/result WOC_KEYFRAME_DIR=$KD LD_PRELOAD=$LIB "$VIEWKF" slots auto wait info night0 state2 wait commands 2> "$W/err")
 [ "$(echo "$out" | sed -n 1p)" = "slots 7 ours 9 ours 11 ours" ] && echo "$out" | grep -q "^command setNightMode nightMode false uuid $CL\$" \
@@ -602,6 +598,9 @@ case "$out" in "ret 0 cb 0 0 0 sir 1 areas 1 px 1088x480"*) grep -q 'of carplay.
 out=$(lrun "$W/plb" 300)
 [ "$(echo "$out" | head -1 | cut -c1-30)" = "ret 0 cb 0 0 0 sir 1 areas 1 p" ] && grep -q 'bad cp-layouts line' "$W/err" \
     && ok "layouts: a line out of range refuses the plan" || bad "layouts bad line: '$out' $(cat "$W/err")"
+awk '$1 == "cp-layouts" { $4 = "view.sock" } { print }' "$W/pl" > "$W/plb"
+out=$(lrun "$W/plb" 100)
+grep -q 'bad cp-layouts line' "$W/err" && ok "layouts: a relative view socket refuses the plan" || bad "layouts relative path: $(cat "$W/err")"
 for c in "Acme/x 1632 720 1000 560 316 80" "-acme/x 1632 720 1000 560 316 80" "ooooooooooooooooooooooooooooooooooooooooooooooooooooooooooooooooo/x 1632 720 1000 560 316 80" "acme/x 1634 720 1000 560 316 80"; do
     out=$(lrun "$W/pl" 300 "0:cat=woclayouts 1\ngen 0123456789abcdef\nlayout $c\nend\n")
     case "$out" in *"sir 1 areas 3"*) ok "layouts: a catalogue layout '$c' refused: the built-ins alone";; *) bad "layouts id/width '$c': '$out' $(cat "$W/err")";; esac
@@ -620,17 +619,17 @@ case "$out" in *"sir 1 areas 3"*"gen builtin fallback 0123456789abcdef"*) grep -
 AAL=$D/aal AW=$W/aal
 LID=$(readelf -n "$D/libaalcinemo.so" | sed -n 's/.*Build ID: *\([0-9a-f]*\).*/\1/p')
 set -- $("$AAL" dump); ACORE=$2 AVIDEO=$4
-aplan() {   # aplan <file> [<core vtable>] [<library build-id>]
+aplan() {   # aplan <file> [<core vtable>] [<library build-id>] [<OnVideoConfig's slot and the second stream>]
     { echo "wocplan 1"; echo "build-id $(readelf -n "$AAL" | sed -n 's/.*Build ID: *\([0-9a-f]*\).*/\1/p')"
       echo "edit header 0 7f454c46 7f454c46"
-      echo "aa-layouts $AW/catalogue $AW/run $AW/view.sock ${3:-$LID} 780 438 0 0 500 234 150 54 250 1b0 0 0 500 234 6 12 1 f 10 11 1 ${2:-$ACORE} 5 $AVIDEO 4 5"
+      echo "aa-layouts $AW/catalogue $AW/run $AW/view.sock ${3:-$LID} 780 438 0 0 500 234 150 54 250 1b0 0 0 500 234 6 12 1 f 10 11 1 ${2:-$ACORE} 5 $AVIDEO 4 5${4- 2 500 2d0}"
       echo "end 1"; } > "$1"
 }
 aplan "$W/pa"
 arun() {   # arun <plan> <aal.c's args>
     p=$1; shift
     : > "$W/result"
-    WOC_TEST_RUN=$AW/run WOC_TEST_VIEW=$AW/view.sock WOC_TEST_REG="0 516 0 640 84 48 336 352" \
+    WOC_TEST_RUN=$AW/run WOC_TEST_VIEW=$AW/view.sock WOC_TEST_REG="${REG:-0 516 0 640 84 48 336 352}" \
         WOC_PATCH_PLAN=$p WOC_PATCH_RESULT=$W/result LD_PRELOAD=$LIB "$AAL" "$@" 2> "$W/err"
 }
 areset() { rm -rf "$AW"; mkdir -p "$AW/run"; }
@@ -641,13 +640,17 @@ PANEL='0 360 0 0 -> 0
 SetContentInsets() 0 0 0 0 -> 0
 SetStableContentInsets() 0 0 0 0 -> 0'
 areset
+aplan "$W/pab" "$ACORE" abc
+out=$(arun "$W/pab" 100)
+grep -q 'bad aa-layouts line' "$W/err" && ok "aa layouts: an odd-length build-id refuses the plan" || bad "aa layouts malformed build-id: $(cat "$W/err")"
+areset
 out=$(arun "$W/pa" 1600 "100:ready" "300:req=select 2 1" "900:req=select 3 0")
 [ "$out" = "SetMargins() $PANEL
 SetMargins() $MAP
 notice view 1280 564 0 0
 notice view 1920 720 0 0
 notice view 1280 564 0 0
-listener end 0 ready 1 ui 6
+listener end 0 ready 1 config 1 ui 6
 inside 0
 releases 2" ] && ok "aa layouts: woc/map noticed at the session's start; a select sends the area's margins and insets on the main loop, each answer's area noticed, aapd's listeners still called" \
     || bad "aa layouts switch: '$out' $(cat "$W/err")"
@@ -659,7 +662,7 @@ area 1 1920 720 0 0 1920 720 0 0 woc/panel
 end" ] && [ "$(sed -n 2p "$AW/run/aa.session" | grep -c '^pid [1-9][0-9]*$')" = 1 ] && [ "$(cat "$AW/run/aa.active")" = "active 3 0 0" ] \
     && ok "aa layouts: the session file has aapd's pid, the stream and the built-ins; the result of each select" \
     || bad "aa layouts session: $(cat "$AW/run/aa.session" "$AW/run/aa.active")"
-grep -q "aa layouts: aapd's ICinemoAndroidAuto hooked: SetCallbacks slot 6, GetDisplay slot 18" "$W/err" && grep -q "aa layouts: aapd's core and video listeners hooked" "$W/err" && grep -q 'aa layouts: on, watching' "$W/err" && grep -q 'session: 2 areas (catalogue builtin)' "$W/err" && ok "aa layouts: stderr says it is on and each session's areas" \
+grep -q "aa layouts: aapd's ICinemoAndroidAuto hooked: SetCallbacks slot 6, GetDisplay slot 18" "$W/err" && grep -q "aa layouts: aapd's core and video listeners hooked" "$W/err" && grep -q 'aa layouts: on, watching' "$W/err" && grep -q 'session: 2 areas (catalogue builtin) in a 1920x1080 stream' "$W/err" && ok "aa layouts: stderr says it is on and each session's areas" \
     || bad "aa layouts stderr: $(cat "$W/err")"
 areset
 out=$(arun "$W/pa" 1700 "100:ready" "300:req=select 2 1" "700:end" "900:ready" "1000:req=select 2 1" "1100:req=select 3 1")
@@ -669,10 +672,46 @@ notice view 1280 564 0 0
 notice view 1920 720 0 0
 notice view 1280 564 0 0
 notice view 1920 720 0 0
-listener end 1 ready 2 ui 6
+listener end 1 ready 2 config 2 ui 6
 inside 0
 releases 2" ] && ok "aa layouts: a reconnect starts at woc/map, noticed; the render's next select sends its area again" \
     || bad "aa layouts reconnect: '$out' $(cat "$W/err")"
+# the phone taking the second stream (2.4 GHz Wi-Fi)
+areset
+printf 'woclayouts 1\ngen 0123456789abcdef\nlayout a.app/small 1088 600 1000 560 44 20\nlayout a.app/wide 1632 720 1000 560 316 80\nend\n' > "$AW/catalogue"
+out=$(export WOC_TEST_CONFIG=1 REG="0 156 0 0 84 48 336 352"; arun "$W/pa" 900 "100:ready" "300:req=select 2 1")
+[ "$out" = "SetMargins() 0 120 0 192 -> 0
+SetContentInsets() 20 20 44 44 -> 0
+SetStableContentInsets() 20 20 44 44 -> 0
+notice view 1280 564 0 0
+notice view 1088 600 0 0
+listener end 0 ready 1 config 1 ui 3
+inside 0
+releases 1" ] && [ "$(grep -v '^pid ' "$AW/run/aa.session")" = "woclayoutsession 1
+stream 1280 720
+gen 0123456789abcdef
+area 0 1280 564 0 0 592 432 336 84 woc/map
+area 1 1088 600 0 0 1000 560 44 20 a.app/small
+end" ] && grep -q '1 layouts left out (larger than the stream' "$W/err" \
+    && ok "aa layouts: the phone on the 1280x720 stream: the map at the same place, the layouts that fit it, switched in it" \
+    || bad "aa layouts second stream: '$out' $(cat "$AW/run/aa.session" "$W/err")"
+areset
+out=$(arun "$W/pa" 700 "100:ready" "400:end")
+[ "$(grep -v '^pid ' "$AW/run/aa.session")" = "woclayoutsession 1
+stream 1920 1080
+off the phone's session ended
+end" ] && ok "aa layouts: the session over: the session file says so" || bad "aa layouts session end: $(cat "$AW/run/aa.session" "$W/err")"
+# a plan of 0.18.0 to 0.21.0: one stream, no OnVideoConfig
+areset
+aplan "$W/pa1" "" "" ""
+out=$(arun "$W/pa1" 700 "100:ready" "300:req=select 2 1")
+[ "$(cat "$AW/run/aa.active")" = "active 2 1 0" ] && grep -q '^stream 1920 1080$' "$AW/run/aa.session" \
+    && ok "aa layouts: a plan with one stream: its session starts at OnVideoReady" || bad "aa layouts one stream: '$out' $(cat "$W/err")"
+for bad in "2 500" "2 780 43a" "2 4fe 2d0" "100 500 2d0"; do
+    aplan "$W/pax" "" "" " $bad"
+    arun "$W/pax" 200 > /dev/null
+    grep -q 'bad aa-layouts line' "$W/err" "$W/result" && ok "aa layouts: a second stream of '$bad': the plan refused" || bad "aa layouts second stream '$bad': $(cat "$W/err" "$W/result")"
+done
 areset
 out=$(arun "$W/pa" 900 "100:ready" "200:end" "400:req=select 5 1" "700:ready")
 [ "$(cat "$AW/run/aa.active")" = "active 5 1 13" ] && ! echo "$out" | grep -q Set \
@@ -697,7 +736,7 @@ out=$(export WOC_TEST_AAL=silent; arun "$W/pa" 4200 "100:ready" "300:req=select 
 [ "$out" = "SetMargins() $PANEL
 SetMargins() $MAP
 notice view 1280 564 0 0
-listener end 0 ready 1 ui 0
+listener end 0 ready 1 config 1 ui 0
 inside 0
 releases 2" ] && [ "$(cat "$AW/run/aa.active")" = "active 3 1 -2" ] && grep -q 'did not take area 1 (no answer)' "$W/err" \
     && ok "aa layouts: a phone that does not answer: woc/map's sent back once, no other area for the session" || bad "aa layouts silent: '$out' $(cat "$W/err")"
@@ -706,7 +745,7 @@ out=$(export WOC_TEST_AAL=other; arun "$W/pa" 1200 "100:ready" "300:req=select 2
 [ "$out" = "SetMargins() $PANEL
 SetMargins() $MAP
 notice view 1280 564 0 0
-listener end 0 ready 1 ui 6
+listener end 0 ready 1 config 1 ui 6
 inside 0
 releases 2" ] && grep -q 'did not take area 1 (its answer has other margins or insets)' "$W/err" \
     && ok "aa layouts: a phone answering with other margins: woc/map's sent back, nothing noticed" || bad "aa layouts other: '$out' $(cat "$W/err")"
@@ -744,7 +783,7 @@ SetContentInsets() 80 80 316 316 -> 0
 SetStableContentInsets() 80 80 316 316 -> 0
 notice view 1280 564 0 0
 notice view 1632 720 0 0
-listener end 0 ready 1 ui 3
+listener end 0 ready 1 config 1 ui 3
 inside 0
 releases 1" ] && grep -q '^area 1 1920 720 0 0 1920 720 0 0 woc/panel,a.app/full$' "$AW/run/aa.session" && grep -q '^gen 0123456789abcdef$' "$AW/run/aa.session" \
     && ok "aa layouts: the catalogue's layouts: one geometry shares an area, a layout's margins and insets" || bad "aa layouts catalogue: '$out' $(cat "$AW/run/aa.session" "$W/err")"
@@ -781,7 +820,7 @@ end" ] && ok "aa layouts: off at aapd's start: the session file says so" || bad 
 areset
 aplan "$W/pab" 10
 out=$(arun "$W/pab" 600 "100:ready" "300:req=select 2 1")
-[ "$out" = "listener end 0 ready 1 ui 0
+[ "$out" = "listener end 0 ready 1 config 1 ui 0
 inside 0
 releases 0" ] && grep -q "off: aapd's listeners are not the vtables the plan names" "$W/err" \
     && grep -q "^off aapd's listeners are not the vtables the plan names$" "$AW/run/aa.session" \
@@ -789,13 +828,13 @@ releases 0" ] && grep -q "off: aapd's listeners are not the vtables the plan nam
 areset
 aplan "$W/pal" "" 0000000000000000000000000000000000000000
 out=$(arun "$W/pal" 600 "100:ready" "300:req=select 2 1")
-[ "$out" = "listener end 0 ready 1 ui 0
+[ "$out" = "listener end 0 ready 1 config 1 ui 0
 inside 0
 releases 0" ] && grep -q 'off: its vtable is not in the library build the plan was made for' "$W/err" \
     && ok "aa layouts: another library build: off, its vtable left" || bad "aa layouts build: '$out' $(cat "$W/err")"
 areset
 out=$(WOC_TEST_RUN=$AW/run WOC_TEST_VIEW=$AW/view.sock WOC_TEST_REG="0 516 0 640 84 48 336 352" LD_PRELOAD=$LIB "$AAL" 600 "100:ready" "300:req=select 2 1" 2>&1)
-[ "$out" = "listener end 0 ready 1 ui 0
+[ "$out" = "listener end 0 ready 1 config 1 ui 0
 inside 0
 releases 0" ] && ok "aa layouts: no plan: nothing, silent" || bad "aa layouts unarmed: '$out'"
 
