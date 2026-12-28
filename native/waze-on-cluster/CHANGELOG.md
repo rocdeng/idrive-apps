@@ -2,6 +2,8 @@
 
 ## Unreleased
 
+## 0.21.4
+
 同步上游至 waze-on-cluster 0.21.3 与 cluster-render 0.11.3：新增托管式转弯卡片、解码地图帧共享接口（并在 CarLife 非地图页期间屏蔽发布以避免非地图画面泄露）、Android Auto 2.4 GHz 720p 支持、Save logs 进程状态统计、ID7 渲染器稳定性与恢复改进，以及 DLT 捕捉简化和多项审计修复；保留本 fork 的 CarLife 裁切/非地图页保帧/车道条、简洁 HUD、捕捉到期自动保存日志及默认关闭的 CarPlay 多布局开关。
 
 ## 0.19.3
