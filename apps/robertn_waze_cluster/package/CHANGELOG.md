@@ -2,6 +2,8 @@
 
 ## Unreleased
 
+## 0.11.8
+
 同步上游至 robertn_waze_cluster 0.11.7：断线重连及切换驾驶员时保持转向卡片、HUD 设置与日志捕捉控件状态同步，iDrive 8 原生 CarPlay 仪表地图状态独立于补丁开关；保留本 fork 的简洁 HUD 风格/字号/边缘羽化、CarLife 开关及 CarPlay 多布局开关（需配套本次发布的 waze-on-cluster）。
 
 ## 0.11.6

@@ -2,6 +2,8 @@
 
 ## Unreleased
 
+## 0.21.7
+
 同步上游至 waze-on-cluster 0.21.6 与 cluster-render 0.11.6：支持 iDrive 8 高配仪表（CarPlay 23.12.3）在 5 GHz 下提供仪表地图、忽略无效 HUD 尺寸/位置参数并在重连或重试后正确上报与清除错误、加固日志/恢复/preload 稳定性，并配合 cluster-render 0.11.6 优化 iDrive 7 地图拖动色彩稳定性与场景槽位切换；保留本 fork 的 CarLife 裁切/非地图页保帧/车道条、简洁 HUD、捕捉到期自动保存日志及默认关闭的 CarPlay 多布局开关。
 
 ## 0.21.4
