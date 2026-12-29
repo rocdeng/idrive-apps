@@ -352,6 +352,20 @@ CarPlay 导航时，如果车机导航接口未提供当前路名，简洁 HUD �
 简洁 HUD 通过宝马导航的独立路名接口显示当前道路。车机未提供路名时继续显示转向和距离。
 
 ## 上游版本历史
+## 0.21.6
+
+For steadier map colours on iDrive 7, install the Cluster renderer update too.
+
+## 0.21.5
+
+- Ignore invalid numbers for the size and position of the head-up display map. Report the current connection or settings error after reconnecting and clear it after a successful retry.
+
+## 0.21.4
+
+On iDrive 8 with CarPlay 23.12.3 and the high instrument cluster, Maps
+on cluster can offer the map display over 5 GHz even when only the main
+screen appears.
+
 ## 0.21.3
 
 Clear stale directions when Android Auto restarts. Keep map layout registration consistent when saving a layout fails.
