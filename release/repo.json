@@ -3,7 +3,7 @@
     "cluster-render"
   ],
   "versionFloors": {
-    "robertn_waze_cluster": "0.11.5",
-    "waze-on-cluster": "0.21.3"
+    "robertn_waze_cluster": "0.11.7",
+    "waze-on-cluster": "0.21.6"
   }
 }
