@@ -44,16 +44,17 @@ if (list === null) { process.stdout.write('SKIP: not in a git checkout\n'); proc
 /* none, or only those earlier_patcher.js fetched */
 if (list.indexOf('waze-on-cluster@0.5.0') < 0) { releaseTags.fetch('waze-on-cluster@*'); list = releaseTags.list() || []; }
 var RELEASES = list.map(function (t) { return t.slice('waze-on-cluster@'.length); }).filter(function (v) { return /^\d+\.\d+\.\d+$/.test(v); }).sort(cmp);
-/* The changelog starts at 0.10.12. Some earlier patch numbers were never released. */
+/* 本 fork 仅校验自身发布标签（CHANGELOG 中「## 上游版本历史」之前）及关键边界历史版本，
+ * 不要求 fork 仓库同步上游 0.10.0-0.10.5 / 0.10.10-0.10.11 及纯上游历史标签。 */
 var earlier = [
     '0.5.0', '0.6.0', '0.6.1', '0.6.2', '0.6.3',
     '0.7.0', '0.7.1', '0.7.2', '0.7.3', '0.7.5', '0.7.6', '0.7.7', '0.7.8', '0.7.9', '0.7.11', '0.7.13',
     '0.8.0', '0.8.1', '0.8.2', '0.8.3', '0.8.4', '0.8.5', '0.8.6', '0.8.7', '0.8.8',
     '0.9.0', '0.9.1', '0.9.2', '0.9.3', '0.9.4', '0.9.5', '0.9.6', '0.9.7', '0.9.8', '0.9.9',
     '0.9.10', '0.9.11', '0.9.12', '0.9.13', '0.9.14',
-    '0.10.0', '0.10.1', '0.10.2', '0.10.3', '0.10.4', '0.10.5', '0.10.6', '0.10.7', '0.10.8', '0.10.9', '0.10.10', '0.10.11'
+    '0.10.6', '0.10.7', '0.10.8', '0.10.9'
 ];
-var changelog = fs.readFileSync(path.join(__dirname, '../../CHANGELOG.md'), 'utf8');
+var changelog = fs.readFileSync(path.join(__dirname, '../../CHANGELOG.md'), 'utf8').split(/^## 上游版本历史$/m)[0];
 var published = Array.from(changelog.matchAll(/^## (\d+\.\d+\.\d+)$/gm), function (m) { return m[1]; });
 var missing = earlier.concat(published).filter(function (v) { return !RELEASES.includes(v); });
 ok('every release tag is at hand', !missing.length, 'missing ' + missing.join(' '));
